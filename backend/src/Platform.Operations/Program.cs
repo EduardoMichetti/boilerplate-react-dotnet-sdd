@@ -127,3 +127,11 @@ catch (Exception ex)
 SaidaResultadoJson.Escrever(resultado);
 return resultado.Sucesso ? 0 : 1;
 
+
+/// <summary>
+/// Ponto de entrada do host operacional. Declarado <c>internal</c> de propósito: com o framework
+/// ASP.NET Core vindo de <c>Platform.Modulos</c> (ADR 0005), o gerador do SDK tornaria o
+/// <c>Program</c> de instruções de nível superior público, e ele colidiria com o <c>Program</c> da
+/// API nos projetos de teste que referenciam os dois hosts.
+/// </summary>
+internal partial class Program;

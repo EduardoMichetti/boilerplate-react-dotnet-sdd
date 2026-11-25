@@ -43,8 +43,8 @@ Cada operador tem **login PostgreSQL individual** (`LOGIN_OPERADOR_ACESSO`, ex.:
 | :---: | :--- | :---: |
 | **L1** | Fundação do backend e persistência: modelo de usuários/permissões, migrations versionadas, liveness/readiness, Compose local e CI. | **Concluído** |
 | **L2** | Autenticação e acesso local ao tenant: sessão por cookie revogável, antiforgery, `/me` e `/context`, host operacional de contas/permissões e `sessao limpar`. | **Concluído** |
-| **L2.1** | Sessão por inatividade (padrão 30 min) + teto absoluto (padrão 600 min), registro de uso, motivo da negação só no log, limpeza pela expiração efetiva e contrato 2.1.0. | Implementado (aceite pendente do Backend CI) |
-| **L3** | Frontend React 19 + TypeScript + Vite consumindo o contrato OpenAPI; extensão modular. | Planejado |
+| **L2.1** | Sessão por inatividade (padrão 30 min) + teto absoluto (padrão 600 min), registro de uso, motivo da negação só no log, limpeza pela expiração efetiva e contrato 2.1.0. | **Concluído** |
+| **L3** | Frontend React 19 + TypeScript + Vite consumindo o contrato OpenAPI; extensão modular. | Em andamento (gate Q0) |
 | **L4** | Publicação Dokploy/VPS, TLS, backups e restauração por instalação, agendamento externo de `sessao limpar`. | Planejado |
 
 O que a L2 **não** entrega: frontend, cadastro público, reset de senha por email/HTTP, JWT/refresh, listagem de tenants, deploy e backup/restauração.

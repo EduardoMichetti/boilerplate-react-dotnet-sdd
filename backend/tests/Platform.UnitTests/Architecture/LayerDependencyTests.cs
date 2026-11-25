@@ -152,7 +152,9 @@ public sealed class LayerDependencyTests
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(["Platform.Application", "Platform.Infrastructure"], projetos);
+        // L3 (T174, ADR 0005): App.Composicao entra para compor o catálogo efetivo; a regra completa
+        // de referências e de "sem servidor HTTP" é revista na T185.
+        Assert.Equal(["App.Composicao", "Platform.Application", "Platform.Infrastructure"], projetos);
 
         foreach (string? pacote in documento.Descendants("PackageReference").Select(p => p.Attribute("Include")?.Value))
         {

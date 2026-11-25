@@ -295,7 +295,10 @@ migrations nem cria banco/roles. Comandos disponíveis:
 
 Invocação (instalação A; ver [README](../../../README.md#3-contas-e-permissões-pelo-host-operacional-perfil-operations)):
 `docker compose --project-name boilerplate-a -f infra/compose.yaml --env-file infra/.env.local --profile operations run --rm operations <comando>`.
-`conta criar` e `conta redefinir-senha` exigem terminal interativo (TTY) para o prompt sem eco.
+`conta criar` e `conta redefinir-senha` leem a senha por prompt sem eco em terminal interativo (TTY).
+Com a entrada padrão redirecionada (`Console.IsInputRedirected`, G32 — roteiro automatizado
+do SC-001/E2E), leem **duas linhas da entrada padrão** (senha e confirmação), sem eco e sem
+gravar em stdout; o roteiro gera senhas sintéticas em memória e as envia por pipe.
 
 ```text
 conta criar --id-tenant UUID --id-ambiente UUID --email EMAIL --nome-exibicao NOME
@@ -310,8 +313,9 @@ sessao limpar --id-tenant UUID --id-ambiente UUID
 
 UUIDs não vazios; parâmetros desconhecidos/duplicados falham. Conta é sempre local.
 `criar` usa UserManager e não concede permissão automaticamente. A senha e sua
-confirmação são lidas por prompt sem eco; nunca argumento/env de linha de comando,
-stdout, arquivo versionado ou exemplo com senha pronta.
+confirmação são lidas por prompt sem eco ou, com entrada redirecionada, por duas linhas da
+entrada padrão (G32); nunca argumento/env de linha de comando, arquivo, stdout, arquivo
+versionado ou exemplo com senha pronta.
 Testes exercitam o caso de uso com entrada sintética, sem depender de console interativo.
 
 Preflight exige configuração/argumentos/marcador/versão/papel correspondentes.
@@ -404,6 +408,12 @@ L2 prepara as verificações de epoch e persistência de chaves, mas não execut
 ## 7. Contrato HTTP L3
 
 Alvo L3. As cinco rotas L2 e a ordem G2 (§4) permanecem; mudanças abaixo são aditivas.
+
+**Versão do contrato por promoção (G33)**: `contracts/openapi.json` é promovido junto de
+cada rota/campo L3, e cada promoção aditiva incrementa a versão menor — o primeiro bloco
+a entrar (Q1, `/tenant`, por padrão) publica **2.2.0** e o seguinte (Q2, `modules` e
+`permissionDetails`) **2.3.0**. O teste de contrato compara a `info.version` servida em
+`/openapi/v1.json` com a do arquivo.
 
 ### `GET /api/v1/tenant` — identidade pública da instalação
 
@@ -500,7 +510,6 @@ contendo somente o código abaixo e ids declarados (nunca stack ou configuraçã
 | `MODULO_DADOS_NAO_SUPORTADOS` | declaração de dados não vazia (L3) |
 | `PERMISSAO_PREFIXO_INVALIDO` | permissão sem prefixo `<id>.` ou fora do formato |
 | `PERMISSAO_DUPLICADA` | código repetido no catálogo efetivo |
-| `PERMISSAO_DESCRICAO_INVALIDA` | descrição pt-BR ausente, vazia, >200 caracteres, com espaços nas pontas ou caracteres de controle (fundação ou módulo, D34) |
 | `PERMISSAO_DESCRICAO_INVALIDA` | descrição pt-BR ausente, vazia, >200 caracteres, com espaços nas pontas ou caracteres de controle (fundação ou módulo, D34) |
 | `CONTRATO_INVALIDO` | id de contrato fora de `<id>.<nome>` ou versão maior < 1 |
 | `CONTRATO_DUPLICADO` | id de contrato publicado por mais de um módulo |

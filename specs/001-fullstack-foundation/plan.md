@@ -7,10 +7,10 @@ não uma troca de branch Git.
 **Input**: atualizar o plano para os esclarecimentos de 2026-11-23: primeiro a reabertura
 da L2 (sessão por inatividade + teto absoluto, recorte **L2.1**), depois a L3 sobre o novo
 modelo de sessão, registrando somente o delta.
-**Status**: **L2.1 implementada** (R0–R3, Phases 19–22 de [tasks.md](tasks.md), branch
-`feat/l2.1-sessao`; aceite local registrado no checkpoint R3, **pendente o Backend CI
-verde no push** para fechar a L2.1). **L3**: design; nada implementado (bloqueada até o
-checkpoint R3). L3 corresponde a I3 nos artefatos anteriores.
+**Status**: **L2.1 concluída** (R0–R3, Phases 19–22 de [tasks.md](tasks.md); aceite
+registrado no checkpoint R3 e Backend CI verde no PR #1 e no merge em `main`,
+2026-11-25). **L3**: em andamento no branch `feat/l3-interface-modulos`, a partir do gate
+Q0 (Phase 23). L3 corresponde a I3 nos artefatos anteriores.
 **Revisões**: 2026-11-23 (plano L3); **2026-11-24** (L2.1 prioritária; deltas L3 de
 permissões com descrição, validade da sessão na tela, nova entrada no próprio local,
 várias abas, nenhum armazenamento no navegador; migration inicial regenerada);
@@ -67,7 +67,7 @@ Frontend (L3): **TypeScript 6.0.3** estrito sobre **Node.js 24.22.3 LTS** (revis
 |---|---|
 | Runtime | `react`/`react-dom` 19.3.1, `react-router` 8.5.2 |
 | Build/estilo | `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, `tailwindcss`/`@tailwindcss/vite` 4.3.5 |
-| Tipos | `typescript` 6.0.3, `@types/react`/`@types/react-dom` 19.3.0 |
+| Tipos | `typescript` 6.0.3, `@types/react`/`@types/react-dom` 19.3.0, `@types/node` 24.19.4 (só `scripts/` e configuração; G34) |
 | Qualidade | `eslint` 10.15.0, `typescript-eslint` 8.74.0, `eslint-plugin-react-hooks` 7.1.1, `prettier` 3.10.1 |
 | Testes | `vitest` 5.1.1, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.13, `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.0 |
 
@@ -137,8 +137,8 @@ Constituição [2.3.0](../../.specify/memory/constitution.md). PASS refere-se ao
 | II. Contratos explícitos | PASS / PASS | PASS / PASS | Campos de sessão e `permissionDetails` documentados; descrições declaradas junto do código da permissão; dependências de módulos por contrato com versão maior. |
 | III. Stack | PASS / PASS | PASS cond. Q0 / PASS cond. Q0 | L2.1 sem dependência. L3: pins exatos, TS estrito, desvio TS 7.0.2 → 6.0.3 (D24); nenhuma lib de estado/modal acrescentada (D35). |
 | IV. Isolamento | PASS / PASS | PASS / PASS | Sessão, uso e limpeza no banco da própria instalação; cookie host-only. Interface sem armazenamento no navegador; mesmo bundle para qualquer instalação. A×B segue provado por testes de backend. |
-| V. API | PASS / PASS | PASS / PASS | Mudanças aditivas (FR-021): `expiresAt`/`sessionExpiresAt` mantêm o nome e passam a significar explicitamente o teto; `openapi.json` 2.1.0 promovido **com** a implementação (teste de contrato compara a versão servida). `no-store` em toda a API. |
-| VI. Segurança | PASS / PASS | PASS / PASS | Expiração verificada no servidor a cada requisição; negadas não renovam; uso nunca estende o teto; chave obsoleta impede a inicialização (sem mudança silenciosa de política); registro de uso nunca reativa sessão revogada; 401 genérico sem motivo ao cliente, motivo só no log sem id de sessão/conta, cookie ou IP (D37). L3: conteúdo protegido escondido e inerte atrás do diálogo; sem login silencioso, timer ou keep-alive; gravação nunca reenviada sem ação do usuário. |
+| V. API | PASS / PASS | PASS / PASS | Mudanças aditivas (FR-021): `expiresAt`/`sessionExpiresAt` mantêm o nome e passam a significar explicitamente o teto; `openapi.json` 2.1.0 promovido **com** a implementação (teste de contrato compara a versão servida). L3: cada promoção aditiva incrementa a versão menor (2.2.0, 2.3.0; G33). `no-store` em toda a API. |
+| VI. Segurança | PASS / PASS | PASS / PASS | Expiração verificada no servidor a cada requisição; negadas não renovam; uso nunca estende o teto; chave obsoleta impede a inicialização (sem mudança silenciosa de política); registro de uso nunca reativa sessão revogada; 401 genérico sem motivo ao cliente, motivo só no log sem id de sessão/conta, cookie ou IP (D37). L3: conteúdo protegido escondido e inerte atrás do diálogo; sem login silencioso, timer ou keep-alive; gravação nunca reenviada sem ação do usuário; senha do host operacional por prompt sem eco ou, com entrada padrão redirecionada, por duas linhas da entrada padrão sem eco (G32) — argumento, variável de ambiente e arquivo continuam proibidos. |
 | VII. Qualidade | PASS / PASS | PASS / PASS | Matriz L2.1 com fronteiras 4/5, 240/241, 29/30, 720/721, não inteiro, janela > teto; PostgreSQL real; concorrência determinística. Migration: validada em banco novo; "atualização de versão anterior suportada" não se aplica porque nenhuma versão foi publicada (clarificação 2026-11-06; FR-015 esclarecido em 2026-11-24). L3: E2E adicionais (expiração com conteúdo escondido, troca de conta, gravação não reenviada, várias abas, axe do diálogo). |
 | VIII. Infraestrutura | PASS / PASS | PASS / PASS | L2.1: Compose e `.env.example` com as duas chaves; bancos locais recriados pelo roteiro existente. L3: estágio Node fixado na imagem da API; roteiro SC-001 automatizado. |
 | IX. Manutenibilidade | PASS / PASS | PASS / PASS | Nomes em Português Técnico (`TetoAbsolutoEm`, `UltimoUsoEm`, `JanelaInatividadeMinutos`, `FiltroRegistroUsoSessao`); solução mais simples (sem sliding do handler, sem lib de estado); ADR 0002 revisada; ADRs 0004/0005 na L3. |
@@ -157,6 +157,8 @@ Constituição [2.3.0](../../.specify/memory/constitution.md). PASS refere-se ao
    confirmada (FR-006).
 
 ### Gates Q0 — L3 (bloqueiam a implementação da L3; exigem L2.1 aceita)
+
+**Aprovados em 2026-11-25 pelo mantenedor** (T172; itens 1–4 abaixo, G32 e G33).
 
 1. **Aprovação das dependências** do frontend e da troca do pin TypeScript (D24).
 2. **ADR 0004** — interface servida pela API (mesma origem, CSP/cache/fallback, `buildId`,
@@ -427,7 +429,7 @@ regenerada (D32), validada em banco novo.
 | **R2 — emissão, validação, uso e revogações** | R1 | Login grava os três campos; cookie/ticket no teto; `ValidacaoSessaoAtual` com `MotivoNegacaoSessao` e log `SessaoNegada` (D37); `FiltroRegistroUsoSessao` + `CasoUsoRegistrarUsoSessao`; repetição de revogações; `/me` e login com campos novos; `openapi.json` 2.1.0 no mesmo conjunto; matriz §7.1 com relógio controlado. |
 | **R3 — limpeza, infra, docs e aceite L2.1** | R2 | `sessao limpar` pela expiração efetiva; `.env.example`/Compose; README/quickstart §7.1; regressão completa §6; Backend CI verde; registro de evidências em tasks.md. **Fim da L2.1 — só então Q0.** |
 | Q0 — decisões L3 | R3 | Dependências e pin TS aprovados; ADRs 0004/0005; SC-004 confirmado; projetos `Platform.Modulos`/`App.Composicao` e esqueleto `frontend/` com `buildId` criados (antecipados para que a imagem da Q1 já tenha `buildId`). |
-| Q1 — superfície da interface (backend) | Q0 | Como no plano anterior; `openapi.json` atualizado com `/tenant`. |
+| Q1 — superfície da interface (backend) | Q0 | Como no plano anterior; `openapi.json` atualizado com `/tenant` (2.2.0, G33). |
 | Q2 — modularidade (backend) | Q0 | Como no plano anterior **+ `DefinicaoPermissao`/descrições, `PERMISSAO_DESCRICAO_INVALIDA`, `permissionDetails`, registro de uso no grupo de módulos, CHECK com hífen por migration regenerada**. |
 | Q3 — SC-004 | Q2 | Módulo sintético (com descrição de permissão), variantes, verificação de referências/imagem. |
 | Q4 — frontend | Q0 (Q1 para integração real) | Projeto, pins, lint/tipos/formato, `ClienteApi` com fila, provedor com `reautenticando`, `AreaProtegida`, `DialogoNovaEntrada`, validade da sessão, permissões com descrição, multi-aba por logout, recarga sem armazenamento, testes de componente, orçamento. |
@@ -436,6 +438,11 @@ regenerada (D32), validada em banco novo.
 R1 → R2 → R3 são sequenciais (mesma entidade e migration). Q1 e Q2 independentes; Q4 pode
 começar com stubs após Q0. `openapi.json` é promovido no mesmo conjunto de mudanças de
 cada rota/campo (R2: 2.1.0; Q1: `/tenant`; Q2: `modules`/`permissionDetails`), nunca antes.
+Cada promoção aditiva incrementa a versão menor (G33): o primeiro bloco a entrar (Q1 por
+padrão) publica **2.2.0** e o seguinte **2.3.0**; o teste de contrato compara a
+`info.version` servida com o arquivo. O roteiro automatizado do SC-001/E2E cria contas
+pelo `operations` sem TTY: com a entrada padrão redirecionada, a senha e a confirmação
+são lidas de duas linhas da entrada padrão, sem eco (G32; operations §5).
 
 ### Riscos
 

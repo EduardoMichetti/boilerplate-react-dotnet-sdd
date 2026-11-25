@@ -206,6 +206,12 @@
           "System.Composition.Runtime": "9.0.0"
         }
       },
+      "app.composicao": {
+        "type": "Project",
+        "dependencies": {
+          "Platform.Modulos": "[1.0.0, )"
+        }
+      },
       "platform.application": {
         "type": "Project",
         "dependencies": {
@@ -222,6 +228,13 @@
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.12, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )",
           "Platform.Application": "[1.0.0, )"
+        }
+      },
+      "platform.modulos": {
+        "type": "Project",
+        "dependencies": {
+          "Platform.Application": "[1.0.0, )",
+          "Platform.Domain": "[1.0.0, )"
         }
       },
       "FluentValidation": {

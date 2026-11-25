@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/App.Api/App.Api.csproj" />
+    <Project Path="src/App.Composicao/App.Composicao.csproj" />
     <Project Path="src/Platform.Application/Platform.Application.csproj" />
     <Project Path="src/Platform.Domain/Platform.Domain.csproj" />
     <Project Path="src/Platform.Infrastructure/Platform.Infrastructure.csproj" />
+    <Project Path="src/Platform.Modulos/Platform.Modulos.csproj" />
     <Project Path="src/Platform.Operations/Platform.Operations.csproj" />
   </Folder>
   <Folder Name="/tests/">
