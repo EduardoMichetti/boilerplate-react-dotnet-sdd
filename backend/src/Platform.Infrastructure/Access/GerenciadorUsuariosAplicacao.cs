@@ -8,7 +8,7 @@ using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
 /// <summary>
 /// <see cref="UserManager{TUser}"/> da conta local com lockout pelo <see cref="TimeProvider"/> (G13):
-/// o <c>UserManager</c> 10.0.12 lê o relógio do sistema em <c>AccessFailedAsync</c> e
+/// o <c>UserManager</c> 10.0.15 lê o relógio do sistema em <c>AccessFailedAsync</c> e
 /// <c>IsLockedOutAsync</c>. Aqui o fim do bloqueio é gravado em UTC com microssegundos
 /// (<see cref="InstanteUtc"/>) e o bloqueio vale enquanto <c>LockoutEnd &gt; agora</c>.
 /// </summary>

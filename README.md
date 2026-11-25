@@ -53,7 +53,7 @@ O que a L2 **não** entrega: frontend, cadastro público, reset de senha por ema
 
 ## ⚙️ Pré-requisitos
 
-- **.NET SDK** da feature band declarada em [global.json](global.json) (base `10.0.401`, roll-forward `latestFeature`, sem preview).
+- **.NET SDK** da feature band declarada em [global.json](global.json) (base `10.0.404`, roll-forward `latestFeature`, sem preview).
 - **Docker** com Compose v2 (Docker Desktop ou Engine Linux). Os testes de integração sobem PostgreSQL real descartável via Testcontainers.
 - Git e PowerShell ou Bash.
 

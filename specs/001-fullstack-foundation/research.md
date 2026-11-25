@@ -51,6 +51,11 @@ Usar referências de imagens SDK 10.0.401, ASP.NET 10.0.12, Node 24.21.0 e Postg
 18.6; verificar e registrar digests da plataforma Linux no lock de imagens antes do
 primeiro build reproduzível. Nenhum manifesto ou imagem é gerado ou baixado neste plano.
 
+> **Revisão 2026-11-25 (G36 em [tasks.md](tasks.md))**: matriz original preservada como
+> registro. Vigentes no backend: SDK-base 10.0.404; runtime, ASP.NET Core, EF Core, Identity
+> e `dotnet-ef` 10.0.15 (atualização de segurança); Npgsql/provider 10.0.4; `xunit.v3` 4.0.3;
+> Testcontainers 4.17.0; PostgreSQL 18.7. Frontend e Node: ver D24.
+
 O runner escolhido é `Microsoft.Testing.Platform`, registrado no `global.json`;
 não misturar projetos VSTest, adaptador Visual Studio ou argumentos legados de runner.
 
@@ -1102,6 +1107,14 @@ build (não reprodutível); limitador próprio na rota (risco baixo, NAT corpora
 poderia bloquear usuários legítimos; borda na L4).
 
 ### D24 — Stack do frontend e pins reverificados (2026-11-23)
+
+> **Revisão 2026-11-25 (G35 em [tasks.md](tasks.md))**: Node passa a **26.13.1 LTS** (`.nvmrc`
+> e imagem exatos; `engines.node` `>=26.13.1 <27`) e `@types/node` a 26.6.10; demais pins
+> inalterados e com engines compatíveis com Node 26.
+>
+> **Revisão 2026-11-25 (G36)**: `react-router` 8.5.3, `@types/react` 19.3.3, `vitest` 5.1.2 e
+> `@axe-core/playwright` 4.14.1 (patches); demais pins conferidos como os mais recentes.
+> TypeScript 7 segue bloqueado pelo peer de `typescript-eslint` 8.74.0 (`<6.1.0`).
 
 **Decision**: pins exatos (registro npm consultado em 2026-11-23): React/DOM 19.3.1,
 React Router 8.5.2 (pacote `react-router`, modo declarativo), Vite 8.3.8,

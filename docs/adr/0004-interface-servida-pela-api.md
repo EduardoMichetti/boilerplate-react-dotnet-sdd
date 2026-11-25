@@ -57,12 +57,12 @@ acesso (FR-004, SC-001) para cada instalação dedicada (ADR 0001), com restriç
 
 ### 3. Stack e pins (D24)
 
-Pins exatos, sem `^`/`~`: React/DOM 19.3.1, `react-router` 8.5.2 (modo declarativo),
+Pins exatos, sem `^`/`~`: React/DOM 19.3.1, `react-router` 8.5.3 (modo declarativo),
 Vite 8.3.8, `@vitejs/plugin-react` 6.3.0, Tailwind/`@tailwindcss/vite` 4.3.5,
 **TypeScript 6.0.3**, ESLint 10.15.0 + `typescript-eslint` 8.74.0 +
-`eslint-plugin-react-hooks` 7.1.1, Prettier 3.10.1, Vitest 5.1.1 + jsdom 31.0.1,
+`eslint-plugin-react-hooks` 7.1.1, Prettier 3.10.1, Vitest 5.1.2 + jsdom 31.0.1,
 Testing Library React 16.3.3/DOM 10.4.2/user-event 14.6.13, Playwright 1.65.1,
-`@axe-core/playwright` 4.14.0. Node 24.22.3 LTS (`.nvmrc`, `engines.node`, imagem Node
+`@axe-core/playwright` 4.14.1. Node 26.13.1 LTS (`.nvmrc` e imagem Node exatos; `engines.node` `>=26.13.1 <27`; revisão G35
 com digest registrado).
 
 **Desvio TypeScript 7.0.2 → 6.0.3**: `typescript-eslint` 8.74.0 exige

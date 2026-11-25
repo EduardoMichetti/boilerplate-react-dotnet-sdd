@@ -17,7 +17,7 @@ pela §3); evidência no checkpoint da Phase 22 em [tasks.md](tasks.md).
 ## 1. Pré-requisitos e regressão L1 disponível
 
 - PowerShell na raiz do repositório, Git e Docker Linux/Compose v2 responsivo.
-- SDK conforme `global.json`: base 10.0.401, roll-forward `latestFeature`, sem preview.
+- SDK conforme `global.json`: base 10.0.404, roll-forward `latestFeature`, sem preview.
   Runtime/ASP.NET e pacotes permanecem na linha fixada do repositório.
 - Ferramentas locais/lockfiles existentes; integração cria PostgreSQL real descartável,
   não usa configuração/dados de produção. Nenhuma senha padrão é necessária.
@@ -361,7 +361,7 @@ Evidência: suites verdes no CI, registro da execução da §7.1 em [tasks.md](t
 As §8–§12 descrevem a validação da L3 conforme [plan.md](plan.md); os comandos só
 funcionam após a implementação. Para o caminho SC-001 (clone limpo → tela autenticada)
 bastam Git, PowerShell e Docker/Compose v2: a interface é compilada dentro da imagem da
-API. Node.js 24.22.3 (`frontend/.nvmrc`) só é necessário para desenvolver o frontend e
+API. Node.js 26.x a partir de 26.13.1 (`frontend/.nvmrc`) só é necessário para desenvolver o frontend e
 rodar seus testes localmente.
 
 Navegadores suportados: duas últimas versões estáveis de Chrome, Edge ou Firefox desktop.

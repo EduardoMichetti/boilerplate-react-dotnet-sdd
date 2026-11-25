@@ -265,7 +265,7 @@ INSERT/UPDATE/DELETE nelas; teste prova que continuam vazias após a suíte. Nã
 recebem base auditável. Sua existência não habilita cadastro público, OIDC,
 recuperação por email ou contas globais; usá-las exige novo plano.
 L2 define explicitamente as opções Identity, inclusive lockout; não presumir que o
-default do framework prova a política. Como o `UserManager` do Identity 10.0.12 lê
+default do framework prova a política. Como o `UserManager` do Identity 10.0.15 lê
 `DateTimeOffset.UtcNow` no lockout, `GerenciadorUsuariosAplicacao : UserManager<UsuarioAplicacao>`
 (Infrastructure) sobrescreve `AccessFailedAsync` e `IsLockedOutAsync` usando `TimeProvider`
 e `InstanteUtc` (G13); nenhum caminho de produção grava `LockoutEnd` pelo relógio do sistema.

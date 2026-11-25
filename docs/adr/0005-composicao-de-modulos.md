@@ -109,7 +109,7 @@ são persistidas. `GET /api/v1/context` ganha `permissionDetails: [{ code, descr
 ### 7. Imagem `operations` em base `aspnet`
 
 Como `Platform.Modulos` referencia o framework ASP.NET Core (filtros e grupos de rotas),
-a imagem `operations` passa de `runtime:10.0.12` para `aspnet:10.0.12`. O host
+a imagem `operations` passa de `runtime:10.0.12` para `aspnet:10.0.12` (10.0.15 desde G36). O host
 operacional continua **sem** servidor HTTP: o teste de arquitetura garante que
 `Platform.Operations` não inicia Kestrel.
 

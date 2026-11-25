@@ -52,9 +52,9 @@ e [ui.md](contracts/ui.md).
 
 ## Technical Context
 
-**Language/Version**: backend inalterado — C# 14 / `net10.0`, SDK-base `10.0.401`
-(`rollForward=latestFeature`, sem preview), ASP.NET Core/EF Core/Identity `10.0.12`.
-Frontend (L3): **TypeScript 6.0.3** estrito sobre **Node.js 24.22.3 LTS** (revisão
+**Language/Version**: backend inalterado — C# 14 / `net10.0`, SDK-base `10.0.404`
+(`rollForward=latestFeature`, sem preview), ASP.NET Core/EF Core/Identity `10.0.15` (G36).
+Frontend (L3): **TypeScript 6.0.3** estrito sobre **Node.js 26.13.1 LTS** (G35; revisão
 [D24](research.md#d24--stack-do-frontend-e-pins-reverificados-2026-11-23) do pin D01).
 
 **Primary Dependencies**:
@@ -65,11 +65,11 @@ Frontend (L3): **TypeScript 6.0.3** estrito sobre **Node.js 24.22.3 LTS** (revis
 
 | Uso | Pacotes |
 |---|---|
-| Runtime | `react`/`react-dom` 19.3.1, `react-router` 8.5.2 |
+| Runtime | `react`/`react-dom` 19.3.1, `react-router` 8.5.3 |
 | Build/estilo | `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, `tailwindcss`/`@tailwindcss/vite` 4.3.5 |
-| Tipos | `typescript` 6.0.3, `@types/react`/`@types/react-dom` 19.3.0, `@types/node` 24.19.4 (só `scripts/` e configuração; G34) |
+| Tipos | `typescript` 6.0.3, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, `@types/node` 26.6.10 (só `scripts/` e configuração; G34/G35) |
 | Qualidade | `eslint` 10.15.0, `typescript-eslint` 8.74.0, `eslint-plugin-react-hooks` 7.1.1, `prettier` 3.10.1 |
-| Testes | `vitest` 5.1.1, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.13, `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.0 |
+| Testes | `vitest` 5.1.2, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.13, `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.1 |
 
 **Estado e consultas no cliente (decisão revisada, [D35](research.md#d35--nova-entrada-no-próprio-local-e-estado-preservado-revisa-d25))**:
 **nenhuma biblioteca**. A preservação do estado na nova entrada usa a árvore React
@@ -80,7 +80,7 @@ desligar retry/refetch e acrescenta ~13 KB gzip sem necessidade presente. Sem cl
 HTTP, UI kit, CSS-in-JS, biblioteca de modal/foco, i18n, service worker, telemetria ou
 gerador de tipos OpenAPI. Dependências novas exigem aprovação (Constituição X) — gate Q0.
 
-**Storage**: PostgreSQL `18.6`, banco exclusivo.
+**Storage**: PostgreSQL `18.7` (G36), banco exclusivo.
 - **L2.1**: `access.sessoes_autenticacao` troca `ExpiraEm` por `TetoAbsolutoEm` e ganha
   `JanelaInatividadeMinutos` e `UltimoUsoEm`, com CHECKs de teto (30–720), janela (5–240,
   ≤ teto) e último uso (`[CriadoEm, TetoAbsolutoEm)`) e índices revisados
@@ -90,7 +90,7 @@ gerador de tipos OpenAPI. Dependências novas exigem aprovação (Constituição
   nova regeneração da migration inicial (revisa D28). Módulos sem dados.
 - Interface: **nada** no armazenamento do navegador, nem marcador de recarga (D36).
 
-**Testing**: backend mantém xUnit v3 4.0.2/MTP/Testcontainers 4.16.0 e os três projetos,
+**Testing**: backend mantém xUnit v3 4.0.3/MTP/Testcontainers 4.17.0 (G36) e os três projetos,
 com `TimeProvider` controlável. L2.1 acrescenta a matriz de sessão (fronteiras de
 inatividade/teto, negadas não renovam, limitação de escrita, faixas de configuração,
 CHECKs, concorrência registro de uso × revogação, limpeza pela expiração efetiva,
@@ -238,8 +238,8 @@ frontend/                            # L3 NOVO
 └── e2e/              # Playwright + axe
 infra/
 ├── .env.example / compose.yaml      # L2.1: Sessao__InatividadeMinutos, Sessao__TetoAbsolutoMinutos (remove PrazoAbsoluto)
-├── docker/Dockerfile.api            # L3: estágio Node 24.22.3
-├── docker/Dockerfile.operations     # L3: base aspnet 10.0.12 (D27)
+├── docker/Dockerfile.api            # L3: estágio Node 26.13.1
+├── docker/Dockerfile.operations     # L3: base aspnet 10.0.15 (D27)
 └── scripts/                         # L3: roteiro de acesso local (SC-001)
 .github/workflows/                   # L3: frontend-ci.yml; backend-ci.yml + SC-004
 docs/adr/                            # L2.1: 0002 revisada; L3: 0004 e 0005
