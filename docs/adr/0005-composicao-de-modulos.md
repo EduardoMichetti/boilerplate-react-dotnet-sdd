@@ -38,6 +38,16 @@ módulo sintético de teste prova o mecanismo.
 - Cada módulo = `<Modulo>.Contratos` (declaração estática e contratos públicos) +
   `<Modulo>` (implementação). A implementação só referencia `Platform.Modulos`,
   `Platform.Application`, `Platform.Domain` e `*.Contratos` de outros módulos.
+  *(Decidido em 2026-11-27, G40 em [tasks.md](../../specs/001-fullstack-foundation/tasks.md):
+  pastas físicas em inglês (Constituição IX) — `Platform.Modulos` → `Platform.Modules`,
+  `App.Composicao` → `App.Composition` e `<Modulo>.Contratos` → `<Modulo>.Contracts`,
+  aplicados pela T226 junto da atualização deste texto. O nome do próprio módulo
+  (`<Modulo>`, id) não é traduzido; tipos como `IModulo` e `ValidadorComposicaoModulos`
+  continuam em Português Técnico.)*
+- **Lado do frontend**: [ADR 0007](0007-casca-autenticada-e-modulos-no-frontend.md)
+  (aceita em 2026-11-26) espelha esta lista em `frontend/src/app/composicao.ts`, com o
+  mesmo id, a mesma fronteira (capacidade de negócio) e as mesmas dependências, a partir
+  do primeiro módulo de negócio real; na L3 não há módulos no frontend.
 - Endpoints de módulo em `/api/v1/modules/{idModulo}/…` (prefixo próprio, sem colisão
   de id como `me` com rotas da fundação), na ordem tenant → marcador → sessão →
   corpo/validação → CSRF → instalação ativa → permissão declarada vigente → registro de
@@ -48,7 +58,7 @@ módulo sintético de teste prova o mecanismo.
 | Código | Condição |
 |---|---|
 | `MODULO_ID_INVALIDO` | id fora de `^[a-z][a-z0-9-]{1,31}$` |
-| `MODULO_ID_RESERVADO` | id `foundation` |
+| `MODULO_ID_RESERVADO` | id `foundation` (ampliado para os ids reservados da [ADR 0007 §5](0007-casca-autenticada-e-modulos-no-frontend.md#5-rotas-de-módulo-id-modulo) quando entrar o mecanismo de módulos do frontend) |
 | `MODULO_DUPLICADO` | id repetido |
 | `MODULO_DADOS_NAO_SUPORTADOS` | declaração de dados não vazia (L3) |
 | `PERMISSAO_PREFIXO_INVALIDO` | permissão sem prefixo `<id>.` ou fora do formato |

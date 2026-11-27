@@ -1,8 +1,9 @@
 # ADR 0007: Casca autenticada e módulos no frontend
 
 **Data**: 2026-11-25
-**Status**: proposta — aguardando revisão do mantenedor. Pontos já escolhidos pelo
-mantenedor em 2026-11-25: a casca entra na L3; o mecanismo de módulos no frontend entra
+**Status**: aceita (2026-11-26, mantenedor — G37 em
+[tasks.md](../../specs/001-fullstack-foundation/tasks.md)). Pontos escolhidos antes, em
+2026-11-25: a casca entra na L3; o mecanismo de módulos no frontend entra
 com o primeiro módulo de negócio real; rotas de módulo em `/<id-modulo>/…`.
 **Contexto**: [ADR 0004](0004-interface-servida-pela-api.md),
 [ADR 0005](0005-composicao-de-modulos.md),
@@ -41,6 +42,11 @@ Para o crescimento do projeto faltam três respostas:
   frontend/src/modules/<id-modulo>/         telas e lógica de interface do módulo
   frontend/src/app/composicao.ts            lista única do frontend
   ```
+
+  *(Decidido em 2026-11-27, G40: `<Modulo>.Contratos` → `<Modulo>.Contracts` e
+  `App.Composicao` → `App.Composition`, aplicados pela T226 com a atualização deste
+  bloco. Pastas nomeadas pelo próprio módulo — `<Modulo>/`, `<id-modulo>/` — usam o nome
+  de negócio sem tradução; as pastas estruturais em volta e dentro delas são em inglês.)*
 
 - Não há repositório por módulo nem microfrontend com deploy separado. Incluir ou omitir
   módulo continua sendo decisão de compilação, por produto.
@@ -83,7 +89,10 @@ entrada fica fora dela.
   o comportamento de logout não muda (D36).
 - **Navegação** (`<nav aria-label="Principal">`): na L3, um único item, "Meu acesso",
   para `/contexto`. Item ativo com `aria-current="page"`. Em telas estreitas, a navegação
-  recolhe em um botão "Menu" (`aria-expanded`), sem biblioteca.
+  recolhe em um botão "Menu" (`aria-expanded`), sem biblioteca. *(Detalhada em
+  2026-11-27, G38: três faixas do Tailwind — ≥ `lg` lateral expandida, `md`–`lg` trilho
+  com ícones e "Expandir menu", < `md` botão "Menu" no cabeçalho abrindo um painel abaixo
+  da barra; ver [ui.md §2.1](../../specs/001-fullstack-foundation/contracts/ui.md#21-casca-autenticada).)*
 - **Conteúdo** (`<main>`): a tela da rota atual (`<Outlet>` do React Router). Trocar de
   tela não recarrega a página.
 - Link "Pular para o conteúdo" como primeiro elemento focável (WCAG 2.4.1).
@@ -111,8 +120,12 @@ frontend/src/modules/<id-modulo>/
                  sob demanda) e itens de menu com a permissão de cada um
   publico.ts     ÚNICA porta de entrada para outros módulos: componentes,
                  hooks e tipos que o módulo oferece (ex.: SeletorQuarto)
-  rotas.tsx, telas/, componentes/, api/   internos
+  rotas.tsx, screens/, components/, api/   internos (pastas em inglês, Constituição IX)
 ```
+
+*(Ajuste de 2026-11-27, G39: as pastas internas eram `telas/` e `componentes/` e o alias
+`@modulos/<id>`; passaram a `screens/`, `components/` e `@modules/<id>` para seguir a
+Constituição IX — pastas físicas em inglês — e as pastas já usadas pela fundação.)*
 
 - **Lista única** em `frontend/src/app/composicao.ts`, espelho da `App.Composicao`:
   incluir módulo = criar a pasta e acrescentar o manifesto à lista; omitir = remover.
@@ -120,7 +133,7 @@ frontend/src/modules/<id-modulo>/
   gerando um chunk por módulo, fora do orçamento inicial (NFR-013). Módulo fora da lista
   não entra no build.
 - **Dependência só pela parte pública**: um módulo importa de outro **somente**
-  `@modulos/<id>` (o `publico.ts`) e somente se declarou a dependência no manifesto.
+  `@modules/<id>` (o `publico.ts`; alias igual à pasta física `src/modules/`) e somente se declarou a dependência no manifesto.
   Regras bloqueantes no CI: lint (`no-restricted-imports` para caminhos internos de
   outros módulos) e teste que confere importações × dependências declaradas, ciclos e
   ids duplicados.
@@ -186,6 +199,12 @@ frontend/src/modules/<id-modulo>/
   L3; a lista de ids reservados cresce com as rotas da fundação.
 
 ## Impacto nos artefatos (ao aceitar)
+
+Aplicado em 2026-11-26 (G37): clarificação de 2026-11-26 na `spec.md`, `contracts/ui.md`
+§1–§2, §4–§5, §7 e §9, D39 em `research.md`, `plan.md`, tarefas T221, T224 e T225 e
+ajustes de T202, T206, T207, T212 e T213 em `tasks.md`, ADR 0005. O refinamento da regra
+sobre permissões no frontend fica registrado nas notas de `tasks.md` e vale quando o
+mecanismo de módulos entrar.
 
 - `spec.md`: nova clarificação (casca na L3; módulos de frontend a partir do 1º módulo
   real; rotas `/<id>/…`), mantendo a anterior como histórico.

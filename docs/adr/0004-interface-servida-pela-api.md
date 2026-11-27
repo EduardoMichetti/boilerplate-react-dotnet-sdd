@@ -74,6 +74,14 @@ consultas por papel/rótulo nos testes de componente e revisão.
 **Sem biblioteca de estado, consultas ou modal** (D25/D35): `ClienteApi` sobre `fetch`
 e um provedor React com máquina de estados explícita.
 
+> **Revisão 2026-11-26** ([ADR 0006](0006-stack-de-crescimento-do-frontend.md), aceita):
+> a parte “consultas” deixa de valer. TanStack Query 5.108.4 entra na L3 **sobre** o
+> `ClienteApi` (sem retry nem refetch automático, sem persistência; `/context` e leituras
+> de módulo pela Query, `/tenant` e `/me` no provedor), junto de husky 9.1.7 +
+> lint-staged 17.6.2. Biblioteca de componentes e Zustand ficam para o primeiro uso; o
+> diálogo continua `<dialog>` nativo. Casca autenticada e módulos no frontend:
+> [ADR 0007](0007-casca-autenticada-e-modulos-no-frontend.md).
+
 ### 4. CSP, estilos, cabeçalhos e cache (D26)
 
 - Em **todas** as respostas (interface e API):
@@ -97,7 +105,9 @@ e um provedor React com máquina de estados explícita.
   a saída localmente (descarta, `/entrar` com aviso, avisa as outras abas), sem diálogo.
 - A árvore protegida **permanece montada** dentro de um contêiner com `hidden` e
   `inert`: nada protegido fica visível nem acessível por leitor de tela, e o estado local
-  dos componentes fica intacto sem ser serializado.
+  dos componentes fica intacto sem ser serializado. Com a casca da
+  [ADR 0007 §3](0007-casca-autenticada-e-modulos-no-frontend.md#3-casca-autenticada-l3),
+  esse contêiner envolve a casca inteira (cabeçalho, navegação e conteúdo).
 - O diálogo é um `<dialog>` nativo aberto com `showModal()` (camada superior, fundo
   inerte, foco preso, sem estilo inline). `cancel` (Esc) bloqueado: fecha só por nova
   entrada ou "Sair". Foco no primeiro campo ao abrir; ao restaurar, volta ao elemento que
@@ -150,7 +160,9 @@ a mensagem.
 - **TanStack Query, store global ou biblioteca de modal/foco** (`focus-trap`, Radix):
   exigiriam desligar retry/cache, não preservam o estado local dos componentes ou
   duplicam o que `<dialog>` já entrega. Reavaliar no primeiro módulo de negócio com
-  telas de dados (D35).
+  telas de dados (D35). *(TanStack Query revista em 2026-11-26 pela
+  [ADR 0006](0006-stack-de-crescimento-do-frontend.md): entra na L3 sobre o `ClienteApi`;
+  store global e biblioteca de modal/foco continuam fora da L3.)*
 - **Redirecionar a `/entrar` com retorno**: perde o estado e usa destino vindo da URL.
   Rejeitado.
 - **Evento `storage`, `sessionStorage` com o `buildId` ou `?recarga=1`**: gravam no

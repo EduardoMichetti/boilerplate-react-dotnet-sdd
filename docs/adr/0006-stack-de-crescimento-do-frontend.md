@@ -1,8 +1,9 @@
 # ADR 0006: Stack de crescimento do frontend
 
 **Data**: 2026-11-25
-**Status**: proposta — aguardando revisão do mantenedor. Pontos já escolhidos pelo
-mantenedor em 2026-11-25: TanStack Query entra na L3; gerador de tipos OpenAPI adiado.
+**Status**: aceita (2026-11-26, mantenedor — G37 em
+[tasks.md](../../specs/001-fullstack-foundation/tasks.md)). Pontos escolhidos antes, em
+2026-11-25: TanStack Query entra na L3; gerador de tipos OpenAPI adiado.
 **Contexto**: [ADR 0004](0004-interface-servida-pela-api.md) (§3 stack, §4 CSP, §5 D35),
 [ADR 0007](0007-casca-autenticada-e-modulos-no-frontend.md),
 [research D24, D25, D35 e D36](../../specs/001-fullstack-foundation/research.md#revisão-l3--2026-11-23),
@@ -182,6 +183,10 @@ entra junto, com a configuração recomendada.
 - Mais dependências para acompanhar a cada auditoria de versões (como a G36).
 
 ## Impacto nos artefatos (ao aceitar)
+
+Aplicado em 2026-11-26 (G37): revisões de D24 e D35 em `research.md`, `plan.md`,
+tarefas T220, T222 e T223 e ajustes de T182, T201, T203, T204 e T214 em `tasks.md`,
+ADR 0004 §3.
 
 - `research.md`: revisão de D24 (novos pins) e D35 (Query sobre o `ClienteApi`).
 - `plan.md`: stack do frontend, tabela de pins e a frase "Sem cliente HTTP, UI kit, …".

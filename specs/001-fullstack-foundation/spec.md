@@ -29,7 +29,8 @@ L3 cobre a interface web de acesso ao tenant (FR-004) e a extensão modular
 (FR-017 a FR-019). SC-001 e SC-004 definem o aceite da L3; SC-002/SC-003/SC-005/SC-009
 e os critérios de aceite da L2 permanecem como regressão obrigatória, e
 SC-006/SC-008 acompanham os controles aplicáveis, agora incluindo o frontend.
-Não inclui painel administrativo, menus ou módulos de negócio, troca de senha pelo
+Não inclui painel administrativo, menus de negócio ou módulos de negócio (a navegação
+da casca autenticada tem apenas "Meu acesso" — clarificação de 2026-11-26), troca de senha pelo
 próprio usuário, recuperação por email/token, nem publicação real;
 publicação/recuperação (Dokploy/VPS, backups, restauração) continuam L4/I4.
 
@@ -40,6 +41,10 @@ DEVE ser planejada, implementada e validada antes de iniciar a L3 ou qualquer ou
 estratégia; a nova entrada no próprio local (FR-004) pertence à L3 e depende dela.
 
 ## Clarifications
+
+### Session 2026-11-26
+
+- Q: Como as telas autenticadas se organizam na L3 e, a partir do primeiro módulo de negócio, onde ficam as telas dos módulos e quais URLs usam? → A: Na L3, toda tela autenticada é renderizada dentro de uma casca da fundação: cabeçalho com nome da empresa, nome do usuário e a ação de sair (que deixa a tela de contexto), navegação principal com um único item ("Meu acesso", para a tela de contexto; não é menu de negócio nem lista módulos), área de conteúdo e link "Pular para o conteúdo"; a tela de entrada, o carregamento, a indisponibilidade e a saída por outra aba ficam fora dela, e a nova entrada no próprio local esconde a casca inteira. Na L3 o frontend continua sem módulos próprios. A partir do primeiro módulo de negócio real, cada módulo tem também uma pasta no frontend com o mesmo id do backend, lista única de composição espelhando a do backend, carregamento sob demanda e dependência entre módulos só pela parte pública declarada; suas telas usam rotas `/<id-do-módulo>/…`, e os ids de módulo que coincidem com rotas da fundação ou da superfície servida pela API (`foundation`, `entrar`, `contexto`, `api`, `openapi`, `health`, `assets`) são reservados. Cada produto derivado tem repositório próprio com seus módulos (ADR 0007).
 
 ### Session 2026-11-24
 
@@ -57,7 +62,7 @@ estratégia; a nova entrada no próprio local (FR-004) pertence à L3 e depende 
 - Q: Como um produto derivado escolhe os módulos incluídos? → A: Na compilação: o host referencia e registra os projetos dos módulos usados; omitir é remover a referência. Sem liga/desliga por configuração em runtime na L3.
 - Q: A operação pública de identidade do tenant revela a anônimos que a empresa está inativa? → A: Não. Ela devolve id e nome sempre que a instalação está configurada e o marcador do banco confere, ativa ou inativa; o estado inativo só aparece após tentativa de login ou para sessão existente. Configuração/marcador inválido ou banco indisponível resultam em indisponibilidade genérica.
 - Q: Quais proteções de navegador o backend exige ao servir a interface? → A: Política de segurança de conteúdo estrita (somente recursos da própria origem, sem scripts inline, sem incorporação em frames), bloqueio de detecção de tipo, política de referência restrita e cache controlado (página inicial sem cache; recursos versionados com cache longo), verificadas por teste. HSTS fica para a publicação (L4).
-- Q: O que a tela autenticada de contexto mostra, e ela lista módulos? → A: Identidade da conta, empresa corrente (sempre visível), permissões efetivas e ação de sair. Não lista módulos; os módulos habilitados ficam disponíveis somente no contrato da API, para integrações e testes.
+- Q: O que a tela autenticada de contexto mostra, e ela lista módulos? → A: Identidade da conta, empresa corrente (sempre visível), permissões efetivas e ação de sair. Não lista módulos; os módulos habilitados ficam disponíveis somente no contrato da API, para integrações e testes. *(Em 2026-11-26 a ação de sair passou ao cabeçalho da casca autenticada, sempre visível; o conteúdo da tela não muda.)*
 - Q: Como a interface garante que o usuário passe a usar a versão nova após uma atualização, sem limpar cache manualmente? → A: Sem service worker. A página inicial é sempre revalidada e os arquivos da interface têm nome versionado. A API informa a versão publicada; se ela diferir da versão carregada, a interface avisa que há nova versão e oferece recarregar. Se um arquivo da interface falhar ao carregar, recarrega automaticamente uma única vez. Limpar cache nunca é passo exigido.
 - Q: Respostas da API com dados da conta, contexto ou empresa podem ser armazenadas em cache por navegador ou proxies? → A: Não. Toda resposta da API, inclusive erros e a identidade pública do tenant, proíbe armazenamento (`no-store`), verificado em teste. Cache em memória da própria interface é permitido, mas não pode ser persistido no armazenamento do navegador e é descartado no logout ou na negação por sessão inválida; a biblioteca de estado/consultas é decidida no plano com justificativa de dependência.
 - Q: Quais testes do frontend existem na L3 e quais bloqueiam a integração? → A: Lint, verificação estrita de tipos e testes de unidade/componentes (Vitest + Testing Library) bloqueiam; testes ponta a ponta (Playwright) da entrada, contexto, saída e estados de erro, executados contra a stack local com o backend servindo a interface, também bloqueiam. O isolamento A×B continua comprovado pelos testes de backend.
@@ -92,7 +97,7 @@ estratégia; a nova entrada no próprio local (FR-004) pertence à L3 e depende 
 
 - Q: Na L3, como o frontend deve ser servido junto da API, mantendo cookie de sessão e CSRF na mesma origem? → A: O backend serve o SPA: o build do Vite é incluído na imagem da API e servido por ela (mesma origem real, uma stack por tenant, sem CORS). Em desenvolvimento, o servidor do Vite faz proxy das chamadas de API para o backend.
 - Q: Como o frontend obtém o identificador do tenant enviado nas operações? → A: O próprio backend informa em runtime, por operação pública mínima que devolve somente id e nome de apresentação da instalação configurada. Não há variável de ambiente de tenant no frontend, campo na tela ou subdomínio; um único bundle serve todas as instalações. A informação não concede acesso nem enumera outros tenants.
-- Q: Na L3, como um módulo é declarado e como ciclos/dependências não atendidas são verificados? → A: Módulo somente de backend: projetos .NET próprios (contratos separados da implementação) com declaração em código de responsabilidade, dados, contratos e dependências, registrada na inicialização. Ciclo ou dependência obrigatória ausente falha a inicialização com diagnóstico seguro e é rejeitado por testes de arquitetura bloqueantes no CI. O frontend não tem módulos próprios; apenas reflete o que o backend anuncia como habilitado.
+- Q: Na L3, como um módulo é declarado e como ciclos/dependências não atendidas são verificados? → A: Módulo somente de backend: projetos .NET próprios (contratos separados da implementação) com declaração em código de responsabilidade, dados, contratos e dependências, registrada na inicialização. Ciclo ou dependência obrigatória ausente falha a inicialização com diagnóstico seguro e é rejeitado por testes de arquitetura bloqueantes no CI. O frontend não tem módulos próprios; apenas reflete o que o backend anuncia como habilitado. *(Refinada em 2026-11-26: "o frontend não tem módulos próprios" vale só para a L3; a partir do primeiro módulo de negócio real, módulos também existem no frontend, com o mesmo id e as mesmas dependências do backend.)*
 - Q: O que o componente opcional de teste do SC-004 expõe e como se garante que não é distribuído? → A: Um projeto sob `tests/` com uma única operação de API sintética, protegida por permissão própria e com dependência declarada de um contrato, carregado somente pelos testes de integração/CI. Solução e imagem de produção não o referenciam, o que é verificado por teste/CI. Não há tela.
 - Q: A troca de senha pelo próprio usuário entra na L3? → A: Não. Na L3, senha continua sendo alterada somente pelo reset restrito do operador. Troca pelo próprio usuário e recuperação por email/token ficam fora da L3 e exigem novo plano.
 
@@ -754,6 +759,10 @@ publicação e restauração usando duas empresas e informações sintéticas.
   na inicialização. A interface não define módulos próprios nesta entrega.
   O id do módulo DEVE ter de 2 a 32 caracteres, somente letras minúsculas sem acento,
   dígitos e hífen, começando por letra e sem ponto; `foundation` é reservado à fundação.
+  A partir da entrada dos módulos no frontend (primeiro módulo de negócio real,
+  clarificação de 2026-11-26), também são reservados os ids que coincidem com rotas da
+  fundação ou da superfície servida pela API: `entrar`, `contexto`, `api`, `openapi`,
+  `health` e `assets`; toda nova rota raiz da fundação entra nessa lista.
   Id inválido, reservado ou duplicado DEVE falhar a inicialização com diagnóstico seguro
   e os testes de arquitetura.
   Permissões de um módulo DEVEM ser declaradas por ele em código, com código iniciado

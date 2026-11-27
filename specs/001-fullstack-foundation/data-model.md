@@ -438,7 +438,8 @@ antes de uso real; logs e auditoria ficam restritos ao operador.
 
 **Revisão**: 2026-11-23 ([research D27–D28](research.md#revisão-l3--2026-11-23));
 2026-11-24 (D32, D34–D36: migration regenerada, descrição de permissões, nova entrada
-no próprio local). Pré-requisito: L2.1 aceita (§7).
+no próprio local); 2026-11-26 (revisão de D35 pela ADR 0006 e D39: `/context` pela
+TanStack Query, casca autenticada). Pré-requisito: L2.1 aceita (§7).
 A L3 não cria tabela nem coluna. Módulos não têm dados persistidos (declaração de dados
 vazia; o contrário falha a inicialização). Persistência de módulo (schema/migrations
 próprios) exige novo plano no primeiro módulo de negócio.
@@ -458,7 +459,7 @@ aceita e `Meu-Modulo.x` rejeitada pelo CHECK, grants preservados.
 
 | Elemento | Regra |
 |---|---|
-| `IdModulo` | `^[a-z][a-z0-9-]{1,31}$` (2–32, começa por letra, sem ponto); `foundation` reservado; único na composição. Texto declarado em código, não é `Id*` persistido. |
+| `IdModulo` | `^[a-z][a-z0-9-]{1,31}$` (2–32, começa por letra, sem ponto); `foundation` reservado (a partir dos módulos no frontend, também `entrar`, `contexto`, `api`, `openapi`, `health`, `assets` — FR-017, ADR 0007 §5); único na composição. Texto declarado em código, não é `Id*` persistido. |
 | `Responsabilidade` | texto obrigatório, 1–500. |
 | `DadosGerenciados` | lista; na L3 DEVE ser vazia. |
 | `ContratosPublicados` | `IdContrato` = `<IdModulo>.<nome>` (`nome` `^[a-z][a-z0-9-]*$`), `VersaoMaior` inteiro ≥1; `IdContrato` único na composição. |
@@ -488,14 +489,25 @@ catálogo efetivo; nada é persistido.
 | `carregando` | carga inicial, revalidação | nenhum novo | qualquer estado abaixo |
 | `indisponivel` | falha em `GET /api/v1/tenant` ou 503/rede na carga | `traceId` se houver | `carregando` (tentar novamente manual) |
 | `anonimo` | `/me` 401 na carga, logout concluído (204 ou 401 ao sair), aviso de logout de outra aba, "Sair" no diálogo | tenant (id, nome) | `autenticado`, `semPermissaoContexto` |
-| `autenticado` | login 201 ou `/me` 200 + `/context` 200 | tenant, usuário (com `sessionExpiresAt` e `sessionIdleTimeoutMinutes`), `permissionDetails`, estado da árvore de telas | `anonimo`, `reautenticando`, `empresaIndisponivel` |
-| `semPermissaoContexto` | `/me` 200 + `/context` 403 | tenant, usuário | `anonimo`, `reautenticando`, `empresaIndisponivel` |
+| `autenticado` | login 201 ou `/me` 200 (provedor) + consulta `['foundation', 'context']` 200 | tenant, usuário (com `sessionExpiresAt` e `sessionIdleTimeoutMinutes`) no provedor; `permissionDetails` no cache da Query; estado da árvore de telas | `anonimo`, `reautenticando`, `empresaIndisponivel` |
+| `semPermissaoContexto` | `/me` 200 (provedor) + consulta `['foundation', 'context']` com erro 403 | tenant, usuário | `anonimo`, `reautenticando`, `empresaIndisponivel` |
 | `reautenticando` | 401 `AUTH_REQUIRED` em chamada de aba autenticada (expirada por inatividade/teto, revogada ou ausente), inclusive na revalidação de foco; **não** no pedido de sair (401 ao sair → `anonimo` com aviso e aviso às outras abas) | **todo o estado anterior preservado e escondido** (árvore montada com `hidden` + `inert`), `id` da conta preservada, fila de leituras pendentes | mesma conta (diálogo ou foco) → estado anterior restaurado; outra conta → `autenticado`/`semPermissaoContexto` com estado novo; "Sair" → `anonimo`; `/me` 409 → `empresaIndisponivel` |
 | `empresaIndisponivel` | 409 `TENANT_UNAVAILABLE` | tenant | `anonimo` (sair), `reautenticando` |
 
-Transições que **descartam** usuário, permissões, fila e toda a árvore protegida
-(remontagem com nova chave): ida a `anonimo`, nova entrada com **outra** conta e aviso
-de logout de outra aba. `reautenticando` **preserva** e só esconde: nenhum dado
+**Origem dos estados (revisão 2026-11-26)**: o provedor de sessão trata `/tenant` e `/me`
+e comanda `carregando`, `indisponivel`, `anonimo`, `reautenticando` e
+`empresaIndisponivel` (401 e 409 `TENANT_UNAVAILABLE` em qualquer chamada chegam a ele
+pelo `ClienteApi`). `autenticado` e `semPermissaoContexto` são distinguidos pelo
+resultado da consulta `['foundation', 'context']` (TanStack Query sobre o `ClienteApi`,
+ADR 0006): 200 ou 403. O comportamento observável de ui.md não muda. Os estados
+autenticados são exibidos dentro da casca (D39); a árvore escondida em `reautenticando`
+é a casca inteira.
+
+Transições que **descartam** usuário, permissões, fila, cache da Query
+(`queryClient.clear()`) e toda a árvore protegida (remontagem com nova chave): ida a
+`anonimo`, nova entrada com **outra** conta e aviso de logout de outra aba. Restauração
+pela mesma conta e revalidação de `/me` 200 da mesma conta **não** descartam: invalidam
+as consultas ativas (`invalidateQueries`), que são relidas. `reautenticando` **preserva** e só esconde: nenhum dado
 protegido fica visível ou acessível atrás do diálogo; leituras pendentes podem ser
 repetidas após a mesma conta entrar; gravações negadas nunca são reenviadas
 ([D35](research.md#d35--nova-entrada-no-próprio-local-e-estado-preservado-revisa-d25)).

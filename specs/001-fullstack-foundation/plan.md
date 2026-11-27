@@ -16,7 +16,9 @@ permissões com descrição, validade da sessão na tela, nova entrada no própr
 várias abas, nenhum armazenamento no navegador; migration inicial regenerada);
 **2026-11-24, clarificações finais** (revalidação por evento renova a inatividade; motivo
 da negação de sessão só no log — D37; 409 no diálogo de nova entrada resolvido por uma
-revalidação — D38).
+revalidação — D38); **2026-11-26** (ADRs 0006/0007 aceitas, G37: TanStack Query sobre o
+`ClienteApi` e husky + lint-staged na L3 — revisões de D24/D35; casca autenticada na L3 e
+desenho dos módulos de frontend para o primeiro módulo de negócio — D39).
 **Plano anterior**: o plano L2 (revisão 2026-11-08) permanece no histórico Git
 (`c33acbe`). Decisões vigentes em [research.md](research.md) D14–D20, D21 (revisada por
 D31), [data-model.md](data-model.md), [operations.md](contracts/operations.md) e ADRs 0002/0003.
@@ -41,12 +43,15 @@ e define a ordem:
    local** (conteúdo escondido, estado da aba preservado em memória, diálogo de
    credenciais; mesma conta restaura, outra conta ou sair descarta); aviso entre abas só no
    logout explícito; nenhum dado gravado no armazenamento do navegador; E2E bloqueantes
-   adicionais.
+   adicionais. Desde 2026-11-26 (D39): **casca autenticada** (cabeçalho com empresa,
+   usuário e Sair; navegação com "Meu acesso"; conteúdo; "Pular para o conteúdo") e
+   leituras de tela (`/context`) por TanStack Query sobre o `ClienteApi` (revisão de D35).
 
 Mantém **1 backend + 1 PostgreSQL por cliente**. Publicação/recuperação (Dokploy/VPS,
 HSTS, backups, restauração) continua L4.
 
-Design orientado por [research.md](research.md) (L2.1: D31–D33 e D37; L3: D22–D30, D34–D36 e D38),
+Design orientado por [research.md](research.md) (L2.1: D31–D33 e D37; L3: D22–D30, D34–D36, D38 e D39),
+[ADRs 0004–0007](../../docs/adr/),
 [data-model.md §6–§9](data-model.md), [operations.md §4 (L2.1) e §7–§9](contracts/operations.md)
 e [ui.md](contracts/ui.md).
 
@@ -65,20 +70,29 @@ Frontend (L3): **TypeScript 6.0.3** estrito sobre **Node.js 26.13.1 LTS** (G35; 
 
 | Uso | Pacotes |
 |---|---|
-| Runtime | `react`/`react-dom` 19.3.1, `react-router` 8.5.3 |
+| Runtime | `react`/`react-dom` 19.3.1, `react-router` 8.5.3, `@tanstack/react-query` 5.108.4 (ADR 0006, G37) |
 | Build/estilo | `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, `tailwindcss`/`@tailwindcss/vite` 4.3.5 |
 | Tipos | `typescript` 6.0.3, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, `@types/node` 26.6.10 (só `scripts/` e configuração; G34/G35) |
-| Qualidade | `eslint` 10.15.0, `typescript-eslint` 8.74.0, `eslint-plugin-react-hooks` 7.1.1, `prettier` 3.10.1 |
+| Qualidade | `eslint` 10.15.0, `typescript-eslint` 8.74.0, `eslint-plugin-react-hooks` 7.1.1, `@tanstack/eslint-plugin-query` 5.108.4, `prettier` 3.10.1, `husky` 9.1.7, `lint-staged` 17.6.2 (ADR 0006, G37) |
 | Testes | `vitest` 5.1.2, `jsdom` 31.0.1, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.13, `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.1 |
 
-**Estado e consultas no cliente (decisão revisada, [D35](research.md#d35--nova-entrada-no-próprio-local-e-estado-preservado-revisa-d25))**:
-**nenhuma biblioteca**. A preservação do estado na nova entrada usa a árvore React
-mantida montada sob `hidden` + `inert`, `<dialog>` nativo com `showModal()` (foco preso,
-fundo inerte) e uma fila de leituras pendentes no `ClienteApi` sobre `fetch`. TanStack
-Query foi reavaliada e rejeitada: não preserva estado local de componentes, exigiria
-desligar retry/refetch e acrescenta ~13 KB gzip sem necessidade presente. Sem cliente
-HTTP, UI kit, CSS-in-JS, biblioteca de modal/foco, i18n, service worker, telemetria ou
-gerador de tipos OpenAPI. Dependências novas exigem aprovação (Constituição X) — gate Q0.
+**Estado e consultas no cliente (D35, revista em 2026-11-26 pela [ADR 0006](../../docs/adr/0006-stack-de-crescimento-do-frontend.md))**:
+a preservação do estado na nova entrada continua usando a árvore React mantida montada
+sob `hidden` + `inert` (agora a casca inteira, D39), `<dialog>` nativo com `showModal()`
+(foco preso, fundo inerte) e uma fila de leituras pendentes no `ClienteApi` sobre
+`fetch`. **TanStack Query** entra **sobre** o `ClienteApi` para leituras de tela
+(`/context` na L3; leituras de módulo depois): um `QueryClient` por aba com `retry: false`,
+sem refetch no foco/reconexão/intervalo, sem persistência, `invalidateQueries` após o
+provedor revalidar `/me` e `clear()` na troca de conta, no "Sair" e no logout por outra
+aba; `/tenant` e `/me` ficam no provedor de sessão. Tipos da fundação escritos à mão em
+`frontend/src/api/tipos.ts` com a versão do contrato no cabeçalho (gerador adiado:
+`openapi-typescript` 7.13.0 exige TypeScript 5). **husky + lint-staged** (`pre-commit`
+com Prettier e ESLint nos arquivos em stage de `frontend/`; `HUSKY=0` no CI e no estágio
+Node do `Dockerfile.api`) são conveniência; o CI continua a garantia. Sem cliente HTTP,
+UI kit, biblioteca de componentes, store global, CSS-in-JS, biblioteca de modal/foco,
+i18n, service worker, telemetria ou gerador de tipos OpenAPI na L3 (biblioteca headless,
+Zustand e gerador têm padrão aprovado para o primeiro uso, ADR 0006 §2–§4). Dependências
+novas exigem aprovação (Constituição X) — gate Q0 e G37.
 
 **Storage**: PostgreSQL `18.7` (G36), banco exclusivo.
 - **L2.1**: `access.sessoes_autenticacao` troca `ExpiraEm` por `TetoAbsolutoEm` e ganha
@@ -121,8 +135,9 @@ inalteradas.
 CHECKs, 1 filtro de endpoint + 1 caso de uso, 2 campos aditivos de contrato
 (`idleTimeoutMinutes`, `sessionIdleTimeoutMinutes`), `openapi.json` 2.1.0. L3 — 1 operação
 nova (`GET /api/v1/tenant`), 2 campos aditivos em `/context` (`modules`,
-`permissionDetails`), SPA com sete estados + diálogo de nova entrada, grupo de rotas de
-módulos, módulo sintético de teste.
+`permissionDetails`), SPA com casca autenticada (cabeçalho, navegação com um item,
+conteúdo), sete estados + diálogo de nova entrada, grupo de rotas de módulos, módulo
+sintético de teste. Módulos no frontend só a partir do primeiro módulo de negócio (D39).
 
 ## Constitution Check
 
@@ -135,14 +150,14 @@ Constituição [2.3.0](../../.specify/memory/constitution.md). PASS refere-se ao
 |---|---|---|---|
 | I. Arquitetura modular | PASS / PASS | PASS / PASS | L2.1: regra de validade em Application (`ValidacaoSessaoAtual`, `CasoUsoRegistrarUsoSessao`), filtro HTTP em App.Api, persistência em Infrastructure. L3: módulos como projetos próprios compostos em `App.Composicao`; frontend sem regra de negócio. |
 | II. Contratos explícitos | PASS / PASS | PASS / PASS | Campos de sessão e `permissionDetails` documentados; descrições declaradas junto do código da permissão; dependências de módulos por contrato com versão maior. |
-| III. Stack | PASS / PASS | PASS cond. Q0 / PASS cond. Q0 | L2.1 sem dependência. L3: pins exatos, TS estrito, desvio TS 7.0.2 → 6.0.3 (D24); nenhuma lib de estado/modal acrescentada (D35). |
+| III. Stack | PASS / PASS | PASS cond. Q0 / PASS cond. Q0 | L2.1 sem dependência. L3: pins exatos, TS estrito, desvio TS 7.0.2 → 6.0.3 (D24); nenhuma lib de estado/modal acrescentada (D35); TanStack Query, plugin ESLint da Query, husky e lint-staged aprovados pela ADR 0006 (G37), sem `overrides`. |
 | IV. Isolamento | PASS / PASS | PASS / PASS | Sessão, uso e limpeza no banco da própria instalação; cookie host-only. Interface sem armazenamento no navegador; mesmo bundle para qualquer instalação. A×B segue provado por testes de backend. |
 | V. API | PASS / PASS | PASS / PASS | Mudanças aditivas (FR-021): `expiresAt`/`sessionExpiresAt` mantêm o nome e passam a significar explicitamente o teto; `openapi.json` 2.1.0 promovido **com** a implementação (teste de contrato compara a versão servida). L3: cada promoção aditiva incrementa a versão menor (2.2.0, 2.3.0; G33). `no-store` em toda a API. |
 | VI. Segurança | PASS / PASS | PASS / PASS | Expiração verificada no servidor a cada requisição; negadas não renovam; uso nunca estende o teto; chave obsoleta impede a inicialização (sem mudança silenciosa de política); registro de uso nunca reativa sessão revogada; 401 genérico sem motivo ao cliente, motivo só no log sem id de sessão/conta, cookie ou IP (D37). L3: conteúdo protegido escondido e inerte atrás do diálogo; sem login silencioso, timer ou keep-alive; gravação nunca reenviada sem ação do usuário; senha do host operacional por prompt sem eco ou, com entrada padrão redirecionada, por duas linhas da entrada padrão sem eco (G32) — argumento, variável de ambiente e arquivo continuam proibidos. |
 | VII. Qualidade | PASS / PASS | PASS / PASS | Matriz L2.1 com fronteiras 4/5, 240/241, 29/30, 720/721, não inteiro, janela > teto; PostgreSQL real; concorrência determinística. Migration: validada em banco novo; "atualização de versão anterior suportada" não se aplica porque nenhuma versão foi publicada (clarificação 2026-11-06; FR-015 esclarecido em 2026-11-24). L3: E2E adicionais (expiração com conteúdo escondido, troca de conta, gravação não reenviada, várias abas, axe do diálogo). |
 | VIII. Infraestrutura | PASS / PASS | PASS / PASS | L2.1: Compose e `.env.example` com as duas chaves; bancos locais recriados pelo roteiro existente. L3: estágio Node fixado na imagem da API; roteiro SC-001 automatizado. |
-| IX. Manutenibilidade | PASS / PASS | PASS / PASS | Nomes em Português Técnico (`TetoAbsolutoEm`, `UltimoUsoEm`, `JanelaInatividadeMinutos`, `FiltroRegistroUsoSessao`); solução mais simples (sem sliding do handler, sem lib de estado); ADR 0002 revisada; ADRs 0004/0005 na L3. |
-| X. Evolução | PASS / PASS | PASS cond. Q0 / PASS cond. Q0 | L2.1 explicita a migração de comportamento (chave antiga rejeitada, quickstart §7.1, campos aditivos). L3: cada dependência com necessidade/alternativa (D24–D26, D35). |
+| IX. Manutenibilidade | PASS / PASS | PASS / PASS | Nomes em Português Técnico (`TetoAbsolutoEm`, `UltimoUsoEm`, `JanelaInatividadeMinutos`, `FiltroRegistroUsoSessao`); solução mais simples (sem sliding do handler, sem lib de estado); ADR 0002 revisada; ADRs 0004/0005 na L3; ADRs 0006/0007 (padrão de bibliotecas e casca/módulos no frontend) aceitas em 2026-11-26. |
+| X. Evolução | PASS / PASS | PASS cond. Q0 / PASS cond. Q0 | L2.1 explicita a migração de comportamento (chave antiga rejeitada, quickstart §7.1, campos aditivos). L3: cada dependência com necessidade/alternativa (D24–D26, D35; revisões de D24/D35 pela ADR 0006); casca e desenho de módulos do frontend fixados antes do primeiro módulo (D39). |
 
 ### Gates R0 — L2.1 (bloqueiam a implementação da L2.1)
 
@@ -169,6 +184,9 @@ Constituição [2.3.0](../../.specify/memory/constitution.md). PASS refere-se ao
 4. **Interpretação de SC-004 "solução distribuída"** (D29), como no plano anterior.
 5. ~~Pedido de sair negado com 401~~ — **resolvido** na clarificação de 2026-11-24: conclui
    a saída localmente (descarta, `/entrar` com aviso, avisa as outras abas), sem diálogo.
+6. **ADRs 0006 e 0007** — **aceitas em 2026-11-26 pelo mantenedor** (G37): dependências
+   novas da L3 (TanStack Query, `@tanstack/eslint-plugin-query`, husky, lint-staged;
+   Constituição X), casca autenticada na L3 e desenho dos módulos de frontend.
 
 Não há violação constitucional aceita no design.
 
@@ -180,11 +198,11 @@ Não há violação constitucional aceita no design.
 specs/001-fullstack-foundation/
 ├── spec.md                 # requisitos (L2.1 prioritária; recorte L3)
 ├── plan.md                 # este plano (L2.1 + L3)
-├── research.md             # D01–D30 preservadas; L2.1 D31–D33; delta L3 D34–D36
+├── research.md             # D01–D30 preservadas; L2.1 D31–D33, D37; delta L3 D34–D36, D38, D39
 ├── data-model.md           # §6 chaves, §7 sessão L2.1, §8 migration regenerada, §9 L3
 ├── quickstart.md           # L1/L2 + §7.1 roteiro L2.1 + roteiro L3 (§8–§12)
 ├── architecture.md         # arquitetura evolutiva + L2.1 + L3
-├── tasks.md                # L2.1 (T135–T169) e L3 (T170–T219) + históricos L1/L2
+├── tasks.md                # L2.1 (T135–T169) e L3 (T170–T225) + históricos L1/L2
 └── contracts/
     ├── openapi.json        # contrato 2.1.0 servido (promovido com a L2.1; delta em operations §4)
     ├── operations.md       # L2 + §4 “Expiração e uso da sessão (L2.1)” + §7–§9 L3
@@ -225,14 +243,18 @@ backend/tests/
 ├── Platform.ContractTests/          # L2.1: openapi 2.1.0; L3: OpenAPI idêntico, headers, 404 JSON, arquitetura
 └── Modules/                         # L3: Teste.ModuloSintetico(.Contratos)
 frontend/                            # L3 NOVO
-├── package.json / package-lock.json / .nvmrc / orcamento.json
+├── package.json / package-lock.json / .nvmrc / orcamento.json   # lint-staged no package.json (G37)
+├── .husky/pre-commit # lint-staged (instalado pelo `prepare` apontando para a raiz; HUSKY=0 no CI/imagem)
 ├── src/
-│   ├── app/          # roteador, layout
-│   ├── api/          # ClienteApi (fetch, fila de leituras pendentes, ErroGravacaoNaoEnviada)
+│   ├── app/          # roteador, App (QueryClientProvider), LayoutSimples (estados fora da casca)
+│   │   └── shell/    # LayoutPrincipal (a casca), Cabecalho (empresa, usuário, Sair), NavegacaoPrincipal, PularParaConteudo (D39)
+│   ├── api/          # ClienteApi (fetch, fila de leituras pendentes, ErroGravacaoNaoEnviada), clienteConsultas
+│   │                 #   (QueryClient da ADR 0006), consultasFundacao (['foundation','context']), tipos.ts manuais
 │   ├── session/      # ProvedorSessao, máquina de estados (inclui reautenticando), BroadcastChannel (logout), revalidação
 │   ├── update/       # buildId, recarga única pelo tipo de navegação
 │   ├── screens/      # TelaEntrada, TelaContexto (validade + permissões com descrição), …
 │   ├── components/   # DialogoNovaEntrada (<dialog>), AreaProtegida (hidden+inert), ValidadeSessao, …
+│   │   └── icons/    # SVG próprios inline (trilho da navegação; reutilizáveis pelos módulos, G38/G40)
 │   └── styles/
 ├── scripts/          # verificar-orcamento.mjs, plugin-id-build.ts (plugin Vite do buildId)
 └── e2e/              # Playwright + axe
@@ -242,7 +264,7 @@ infra/
 ├── docker/Dockerfile.operations     # L3: base aspnet 10.0.15 (D27)
 └── scripts/                         # L3: roteiro de acesso local (SC-001)
 .github/workflows/                   # L3: frontend-ci.yml; backend-ci.yml + SC-004
-docs/adr/                            # L2.1: 0002 revisada; L3: 0004 e 0005
+docs/adr/                            # L2.1: 0002 revisada; L3: 0004, 0005, 0006 e 0007
 ```
 
 **Structure Decision**: a L2.1 não cria projetos: a regra de validade e o registro de uso
@@ -250,7 +272,10 @@ ficam em Application (testáveis sem HTTP), o filtro que decide "requisição ac
 em App.Api (único ponto que conhece o resultado da autorização) e a persistência em
 Infrastructure. A estrutura L3 permanece a do plano de 2026-11-23: `Platform.Modulos`
 concentra abstração e validação; `App.Composicao` é o único ponto de inclusão de módulos,
-referenciado por `App.Api` e `Platform.Operations`.
+referenciado por `App.Api` e `Platform.Operations`. No frontend da L3 não há
+`src/modules/` nem `src/app/composicao.ts`: entram com o primeiro módulo de negócio real,
+conforme D39/ADR 0007 §4 (pasta por módulo com `manifesto.ts` e `publico.ts`, lista única
+espelhando a `App.Composicao`, chunk por módulo).
 
 ## Phase 0 — pesquisa e decisões
 
@@ -261,10 +286,12 @@ referenciado por `App.Api` e `Platform.Operations`.
 | D33 | L2.1 | Registro de uso: o que renova, limitação de 1 escrita/min, concorrência e tolerância nos testes |
 | D22–D30 | L3 | Mantidas (interface servida pela API, `buildId`, stack, CSP, composição, OpenAPI, CI) |
 | D34 | L3 | Descrição pt-BR das permissões em código; `permissionDetails` em `/context` |
-| D35 | L3 | Nova entrada no próprio local; estado preservado sem biblioteca (revisa D25) |
+| D24 (rev. 2026-11-26) | L3 | Pins novos da ADR 0006: TanStack Query, plugin ESLint da Query, husky, lint-staged; gerador de tipos adiado |
+| D35 | L3 | Nova entrada no próprio local; estado preservado sem biblioteca (revisa D25); **revista em 2026-11-26**: TanStack Query sobre o `ClienteApi` |
 | D36 | L3 | Aviso entre abas só no logout; recarga única sem armazenamento (revisa D25) |
 | D37 | L2.1 | Motivo da negação de sessão só no log (`EventId 1002 SessaoNegada`); 401 inalterado |
 | D38 | L3 | 409 `SESSION_CONFLICT` no diálogo de nova entrada → uma única revalidação de `/me` |
+| D39 | L3 (+ 1º módulo) | Casca autenticada na L3; módulos no frontend e rotas `/<id-modulo>/…` a partir do primeiro módulo de negócio real (ADR 0007) |
 
 Não há `NEEDS CLARIFICATION` pendente. Conflitos resolvidos no design:
 (a) o plano L3 previa migration aditiva e "não reescrever a migration inicial", o que
@@ -274,7 +301,11 @@ nada no navegador → tipo de navegação (D36);
 (c) D25 descartava o estado em 401 e avisava as outras abas → nova entrada e aviso só no
 logout (D35/D36);
 (d) gravar uso em toda requisição conflitaria com `Versao` e com revogações → limitação e
-repetição de revogação (D33).
+repetição de revogação (D33);
+(e) D35 rejeitava TanStack Query e o crescimento por módulos pedia um padrão único →
+Query sobre o `ClienteApi` com retry/refetch desligados (ADR 0006, revisão de D35);
+(f) o "Sair" ficava na tela de contexto e não havia estrutura comum de navegação →
+casca autenticada na L3 (D39).
 
 ## Phase 1 — design e contratos
 
@@ -348,11 +379,28 @@ instalação ativa ou inativa quando configuração e marcador conferem; senão 
 
 Contrato observável em [ui.md](contracts/ui.md). Pontos de projeto:
 
-- **Rotas**: `/entrar`, `/contexto` (protegida), `/` → `/contexto`, outras → "Página não
-  encontrada". Após login pela tela de entrada, sempre `/contexto`; nenhum destino vem da URL.
-- **Carga**: `GET /api/v1/tenant` → `GET /api/v1/me` → `GET /api/v1/context`. Falha na
-  identidade do tenant → indisponibilidade sem formulário.
-- **Tela de contexto (delta)**: permissões a partir de `permissionDetails` (descrição +
+- **Rotas**: `/entrar`, `/contexto` (protegida, dentro da casca), `/` → `/contexto`,
+  outras → "Página não encontrada" (dentro da casca com sessão, link para `/contexto`;
+  fora dela sem sessão, link para `/entrar`). Após login pela tela de entrada, sempre
+  `/contexto`; nenhum destino vem da URL.
+- **Casca autenticada (delta 2026-11-26, [D39](research.md#d39--casca-autenticada-e-módulos-no-frontend-2026-11-26))**:
+  rota de layout do React Router com `<header>` (empresa de `/tenant`, usuário de `/me`,
+  **Sair**), `<nav aria-label="Principal">` com o item "Meu acesso" (`aria-current`;
+  três faixas do Tailwind, G38: ≥ `lg` expandida, `md`–`lg` trilho com ícones e "Expandir
+  menu", < `md` botão "Menu" no cabeçalho com painel abaixo da barra), `<main>` com `<Outlet>` e "Pular
+  para o conteúdo" como primeiro focável. Estados dentro/fora da casca conforme
+  [ui.md §2](contracts/ui.md#2-telas-e-estados); "Empresa indisponível" com cabeçalho e
+  sem navegação. `AreaProtegida` envolve a casca inteira.
+- **Carga**: `GET /api/v1/tenant` → `GET /api/v1/me` no provedor de sessão; `GET
+  /api/v1/context` pela consulta `['foundation', 'context']` (TanStack Query sobre o
+  `ClienteApi`, revisão de D35). Falha na identidade do tenant → indisponibilidade sem
+  formulário.
+- **Dados do servidor (delta 2026-11-26, ADR 0006 §1)**: `QueryClient` por aba com
+  `retry: false`, sem refetch no foco/reconexão/intervalo e sem persistência; após o
+  provedor revalidar `/me` (foco, navegação, restauração da mesma conta), `invalidateQueries`
+  das consultas ativas; troca de conta, "Sair" e logout por outra aba → `queryClient.clear()`.
+  Mutações negadas por 401 falham com `ErroGravacaoNaoEnviada` e nunca são repetidas.
+- **Tela de contexto (delta)**: o "Sair" passa ao cabeçalho da casca; permissões a partir de `permissionDetails` (descrição +
   código, sem tabela local); validade em texto estático no fuso local:
   "Sessão válida até 18:35, ou após 30 min sem uso" (`sessionExpiresAt` +
   `sessionIdleTimeoutMinutes`; data incluída se o teto não for hoje). Sem contagem
@@ -386,6 +434,13 @@ Contrato observável em [ui.md](contracts/ui.md). Pontos de projeto:
 - **Proibições**: nada no armazenamento do navegador; sem timer de expiração, keep-alive ou
   login silencioso. A revalidação por foco que obtém 200 conta como uso (D33) — é
   disparada por ação do usuário, não por temporizador.
+- **Qualidade antes do commit (ADR 0006 §5)**: husky + lint-staged em `frontend/`
+  (`prettier --write`, `eslint --fix` nos arquivos em stage); backend fora do hook;
+  `HUSKY=0` no CI e no `Dockerfile.api`. Conveniência, não controle.
+- **Módulos no frontend (D39)**: fora da L3. Desenho fixado para o primeiro módulo de
+  negócio real (pasta, manifesto, `publico.ts`, lista única, chunks sob demanda, rotas
+  `/<id-modulo>/…`, ids reservados no `ValidadorComposicaoModulos`, menu por permissão como
+  apresentação).
 
 ### Extensão modular (L3) — delta de permissões
 
@@ -415,9 +470,9 @@ regenerada (D32), validada em banco novo.
 
 | Requisito | Evidência exigida |
 |---|---|
-| US com FR-004; NFR-011/012/013; SC-001 | E2E Chromium do plano anterior (entrada, contexto, sem permissão, saída e falha de saída, empresa indisponível, 429, indisponibilidade com referência, nova versão e recarga única, deep link, página não encontrada) **mais: validade da sessão em texto estático; permissões com descrição e código; expiração com conteúdo escondido e restauração pela mesma conta; troca de conta descartando o estado; gravação não reenviada (teste de componente bloqueante com gravação sintética + E2E provando que só leituras são repetidas após a restauração); sair com sessão já revogada (saída local + aviso às abas); várias abas (logout × expiração/revogação, restauração por foco); novas entradas simultâneas com 409 resolvido por uma revalidação de `/me` (um único `POST /sessions` por aba, D38); axe do diálogo (zero sério/crítico, foco preso e devolvido, Esc não fecha); armazenamento do navegador vazio**. Componentes: estados, envio duplo bloqueado, sem retentativa, **fila de leituras e rejeição de gravações**. Backend: cabeçalhos, cache, fallback, 404 JSON, `/tenant`, ausência de build por ambiente. Orçamento ≤200 KiB. SC-001 manual + CI ≤45 min. |
+| US com FR-004; NFR-011/012/013; SC-001 | E2E Chromium do plano anterior (entrada, contexto, sem permissão, saída e falha de saída, empresa indisponível, 429, indisponibilidade com referência, nova versão e recarga única, deep link, página não encontrada) **mais: validade da sessão em texto estático; permissões com descrição e código; expiração com conteúdo escondido e restauração pela mesma conta; troca de conta descartando o estado; gravação não reenviada (teste de componente bloqueante com gravação sintética + E2E provando que só leituras são repetidas após a restauração); sair com sessão já revogada (saída local + aviso às abas); várias abas (logout × expiração/revogação, restauração por foco); novas entradas simultâneas com 409 resolvido por uma revalidação de `/me` (um único `POST /sessions` por aba, D38); axe do diálogo (zero sério/crítico, foco preso e devolvido, Esc não fecha); armazenamento do navegador vazio; casca (landmarks, "Pular para o conteúdo", item ativo, "Sair" no cabeçalho, "Menu" em viewport estreito, estados dentro/fora, axe) e nova entrada escondendo a casca inteira e restaurando-a intacta (D39)**. Componentes: estados, envio duplo bloqueado, sem retentativa, **fila de leituras e rejeição de gravações; `QueryClient` sem retry/refetch, leitura pendente concluída após a mesma conta, `clear()` na troca de conta; casca**. Hook `pre-commit` corrige arquivo mal formatado e `npm ci` com `HUSKY=0` não falha (ADR 0006). Backend: cabeçalhos, cache, fallback, 404 JSON, `/tenant`, ausência de build por ambiente. Orçamento ≤200 KiB. SC-001 manual + CI ≤45 min. |
 | FR-017 a FR-019, FR-021; SC-004 | Validador com todos os casos negativos **incluindo `PERMISSAO_DESCRICAO_INVALIDA` para fundação e módulo**; inicialização falha nos dois hosts; arquitetura de referências; variantes sem/com módulo (200/403/404, `modules`, **`permissionDetails`**, concessão inerte, OpenAPI idêntico); zero referências ao módulo de teste em `src/**`, publish e imagens. |
-| FR-027; SC-006/SC-008 | `frontend-ci.yml` bloqueante, Gitleaks em `frontend/` e no build; ADRs 0004/0005; README/quickstart. |
+| FR-027; SC-006/SC-008 | `frontend-ci.yml` bloqueante, Gitleaks em `frontend/` e no build; ADRs 0004–0007; README/quickstart. |
 | Regressão: SC-002 (com L2.1)/003/005/009 | Suites L2 e L2.1 verdes; **migration regenerada em banco novo**; consumidor independente válido com campos aditivos. |
 
 **Blocos**
@@ -432,8 +487,8 @@ regenerada (D32), validada em banco novo.
 | Q1 — superfície da interface (backend) | Q0 | Como no plano anterior; `openapi.json` atualizado com `/tenant` (2.2.0, G33). |
 | Q2 — modularidade (backend) | Q0 | Como no plano anterior **+ `DefinicaoPermissao`/descrições, `PERMISSAO_DESCRICAO_INVALIDA`, `permissionDetails`, registro de uso no grupo de módulos, CHECK com hífen por migration regenerada**. |
 | Q3 — SC-004 | Q2 | Módulo sintético (com descrição de permissão), variantes, verificação de referências/imagem. |
-| Q4 — frontend | Q0 (Q1 para integração real) | Projeto, pins, lint/tipos/formato, `ClienteApi` com fila, provedor com `reautenticando`, `AreaProtegida`, `DialogoNovaEntrada`, validade da sessão, permissões com descrição, multi-aba por logout, recarga sem armazenamento, testes de componente, orçamento. |
-| Q5 — E2E, CI e aceite L3 | Q1, Q4 (Q3 para o job completo) | Playwright + axe com os cenários novos de [ui.md §9](contracts/ui.md#9-cenários-e2e-bloqueantes-acrescentados-l3), `frontend-ci.yml`, roteiro SC-001, quickstart §8–§12, regressão L2/L2.1. |
+| Q4 — frontend | Q0 (Q1 para integração real) | Projeto, pins, lint/tipos/formato, **husky + lint-staged (`HUSKY=0` no CI/imagem)**, `ClienteApi` com fila, **tipos manuais com versão do contrato**, **`QueryClient` da ADR 0006 e `/context` pela Query**, provedor com `reautenticando`, **casca autenticada**, `AreaProtegida` (casca inteira), `DialogoNovaEntrada`, validade da sessão, permissões com descrição, multi-aba por logout, recarga sem armazenamento, testes de componente, orçamento. |
+| Q5 — E2E, CI e aceite L3 | Q1, Q4 (Q3 para o job completo) | Playwright + axe com os cenários novos de [ui.md §9](contracts/ui.md#9-cenários-e2e-bloqueantes-acrescentados-l3) (**inclusive a casca e a nova entrada sobre ela**), `frontend-ci.yml`, roteiro SC-001, quickstart §8–§12, regressão L2/L2.1. |
 
 R1 → R2 → R3 são sequenciais (mesma entidade e migration). Q1 e Q2 independentes; Q4 pode
 começar com stubs após Q0. `openapi.json` é promovido no mesmo conjunto de mudanças de
@@ -458,6 +513,8 @@ são lidas de duas linhas da entrada padrão, sem eco (G32; operations §5).
 | Conteúdo protegido no DOM durante o diálogo | `hidden` + `inert` (invisível, não focável, fora da árvore de acessibilidade); E2E verifica ausência de texto visível/acessível; dado continua só em memória da aba, como antes. |
 | Garantia "gravação não reenviada" sem gravação real na interface L3 | Teste de componente bloqueante com gravação sintética; E2E prova que só leituras são repetidas; revalidar com o primeiro módulo de negócio que tiver gravação. |
 | `<dialog>`/`inert` em navegador fora do suporte | Fora da matriz suportada (Chrome/Edge/Firefox atuais têm suporte nativo). |
+| TanStack Query repetindo leituras/gravações ou revalidando por conta própria (contra FR-004/D36) | Configuração fixa do `QueryClient` (sem retry, sem refetch no foco/reconexão/intervalo, sem persistência) coberta por teste de componente; revalidação só pelo provedor; plugin ESLint da Query (ADR 0006). |
+| Hook de commit quebrando `npm ci` no CI ou na imagem | `HUSKY=0` no `frontend-ci.yml` e no estágio Node do `Dockerfile.api`; hook é conveniência, CI é a garantia (ADR 0006 §5). |
 
 ## Complexity Tracking
 
@@ -472,4 +529,4 @@ são lidas de duas linhas da entrada padrão, sem eco (G32; operations §5).
 O item "marcador em `sessionStorage`" do plano anterior foi **removido** (D36).
 Exceções registradas da L2 permanecem (data-model §3). A L2.1 e a L3 não acrescentam
 exceção de nomes ou identificadores. Tasks geradas em 2026-11-24 (T135–T219, Phases
-19–29, preservando o histórico L1/L2); próximo passo: gate R0 (T135).
+19–29, preservando o histórico L1/L2); G37 (2026-11-26) acrescentou T220–T225; próximo passo: gate R0 (T135).
