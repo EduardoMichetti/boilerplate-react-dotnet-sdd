@@ -56,6 +56,7 @@ public sealed class TestesNomesPastas
         "Health",
         "Http",
         "Identifiers",
+        "Interface",
         "Load",
         "Model",
         "OpenApi",

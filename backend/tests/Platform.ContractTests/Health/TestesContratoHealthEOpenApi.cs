@@ -16,15 +16,18 @@ using Platform.Domain.Tenancy;
 using Xunit;
 
 /// <summary>
-/// T119: contrato HTTP L2 servido em <c>/openapi/v1.json</c> igual ao promovido em
-/// <c>contracts/openapi.json</c> (sete operações, status, <c>SessionCookie</c>, enum de <c>code</c>),
-/// health checks seguros e rotas ausentes em 404, no host Production com key ring e certificado.
+/// T119/T178: contrato HTTP servido em <c>/openapi/v1.json</c> igual ao promovido em
+/// <c>contracts/openapi.json</c> (oito operações desde a 2.2.0, status, <c>SessionCookie</c>, enum de
+/// <c>code</c>), health checks seguros e rotas ausentes em 404, no host Production com key ring e certificado.
 /// </summary>
 public sealed class TestesContratoHealthEOpenApi
 {
+    private const string VersaoContratoVigente = "2.2.0";
+
     private static readonly string[] OperacoesContrato =
     [
         "getAntiforgeryToken", "createSession", "deleteCurrentSession", "getCurrentUser", "getTenantContext", "getLiveness", "getReadiness",
+        "getPublicTenant",
     ];
 
     [Fact]
@@ -96,7 +99,7 @@ public sealed class TestesContratoHealthEOpenApi
     }
 
     [Fact]
-    public async Task OpenApiServido_TemExatamenteAsSeteOperacoesEStatusDoContratoPromovido()
+    public async Task OpenApiServido_TemExatamenteAsOperacoesEStatusDoContratoPromovido()
     {
         await using FabricaApiContrato aplicacao = new();
         using HttpClient cliente = aplicacao.CriarCliente();
@@ -134,8 +137,9 @@ public sealed class TestesContratoHealthEOpenApi
         using JsonDocument servido = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using JsonDocument contrato = JsonDocument.Parse(await File.ReadAllTextAsync(CaminhoContrato(), TestContext.Current.CancellationToken));
 
-        Assert.Equal("2.1.0", contrato.RootElement.GetProperty("info").GetProperty("version").GetString());
-        Assert.Equal("2.1.0", servido.RootElement.GetProperty("info").GetProperty("version").GetString());
+        // Campos da 2.1.0 continuam na versão vigente (promoções L3 são aditivas, G33).
+        Assert.Equal(VersaoContratoVigente, contrato.RootElement.GetProperty("info").GetProperty("version").GetString());
+        Assert.Equal(VersaoContratoVigente, servido.RootElement.GetProperty("info").GetProperty("version").GetString());
         const string DescricaoExpiracao =
             "Expiração por inatividade (padrão 30 min, 5–240) ou teto absoluto (padrão 600 min, 30–720), o que ocorrer primeiro, " +
             "ambos fixados na emissão; o uso renova só a inatividade";
@@ -153,6 +157,45 @@ public sealed class TestesContratoHealthEOpenApi
         // Servido: os schemas das respostas 201 do login e 200 de /me declaram os campos aditivos.
         AssegurarPropriedade(servido.RootElement, "/api/v1/sessions", "post", "201", "idleTimeoutMinutes");
         AssegurarPropriedade(servido.RootElement, "/api/v1/me", "get", "200", "sessionIdleTimeoutMinutes");
+    }
+
+    [Fact]
+    public async Task OpenApi_220_DeclaraGetPublicTenant_AnonimaComPublicTenantE503()
+    {
+        await using FabricaApiContrato aplicacao = new();
+        using HttpClient cliente = aplicacao.CriarCliente();
+        using HttpResponseMessage resposta = await cliente.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+        using JsonDocument servido = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using JsonDocument contrato = JsonDocument.Parse(await File.ReadAllTextAsync(CaminhoContrato(), TestContext.Current.CancellationToken));
+
+        foreach (JsonDocument documento in new[] { servido, contrato })
+        {
+            JsonElement operacao = documento.RootElement.GetProperty("paths").GetProperty("/api/v1/tenant").GetProperty("get");
+            Assert.Equal("getPublicTenant", operacao.GetProperty("operationId").GetString());
+            Assert.Equal(["TenantContext"], operacao.GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
+            Assert.Equal(0, operacao.GetProperty("security").GetArrayLength());
+            Assert.False(
+                operacao.TryGetProperty("parameters", out JsonElement parametros)
+                    && parametros.EnumerateArray().Any(p => p.TryGetProperty("name", out JsonElement nome) && nome.GetString() == "X-Tenant-Id"),
+                "getPublicTenant não declara X-Tenant-Id.");
+            JsonElement respostas = operacao.GetProperty("responses");
+            Assert.True(respostas.TryGetProperty("200", out _));
+            Assert.True(respostas.TryGetProperty("503", out _));
+        }
+
+        AssegurarPropriedade(servido.RootElement, "/api/v1/tenant", "get", "200", "id");
+        AssegurarPropriedade(servido.RootElement, "/api/v1/tenant", "get", "200", "displayName");
+        AssegurarPropriedade(servido.RootElement, "/api/v1/tenant", "get", "200", "buildId");
+
+        JsonElement esquema = contrato.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("PublicTenant");
+        Assert.Equal(["buildId", "displayName", "id"], esquema.GetProperty("required").EnumerateArray().Select(r => r.GetString()!).Order(StringComparer.Ordinal));
+        Assert.False(esquema.GetProperty("additionalProperties").GetBoolean());
+        JsonElement nomeExibicao = esquema.GetProperty("properties").GetProperty("displayName");
+        Assert.Equal(1, nomeExibicao.GetProperty("minLength").GetInt32());
+        Assert.Equal(120, nomeExibicao.GetProperty("maxLength").GetInt32());
+        Assert.Equal(
+            "^(sem-interface|[0-9a-f]{32})$",
+            esquema.GetProperty("properties").GetProperty("buildId").GetProperty("pattern").GetString());
     }
 
     [Fact]
@@ -178,7 +221,7 @@ public sealed class TestesContratoHealthEOpenApi
     [InlineData("/api/v1/me/tenants")]
     [InlineData("/api/v1/auth/login")]
     [InlineData("/api/v1/users")]
-    [InlineData("/rota-inexistente")]
+    [InlineData("/rota-inexistente.js")]
     public async Task RotasAusentes_Retornam404ProblemDetails(string rotaAusente)
     {
         await using FabricaApiContrato aplicacao = new();

@@ -1,3 +1,18 @@
+# Stage 0: Interface (D22, T182). node:26.13.1 (G35), digest conferido em 2026-11-28:
+# node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996
+FROM node:26.13.1 AS interface
+WORKDIR /interface
+
+# G37: o `prepare` não tenta instalar hooks de Git fora de um clone.
+ENV HUSKY=0
+
+COPY ["frontend/package.json", "frontend/package-lock.json", "frontend/.npmrc", "./"]
+RUN npm ci
+
+# Fontes do build (o buildId é o hash de conteúdo de src/**, index.html, lockfile e config do Vite).
+COPY ["frontend/", "./"]
+RUN npm run build
+
 # Stage 1: Build
 FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
@@ -43,6 +58,9 @@ ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 
 COPY --from=build /app/publish .
+
+# Build do Vite como web root (inclusive .vite/id-build.txt, lido na inicialização e nunca servido).
+COPY --from=interface /interface/dist/ ./wwwroot/
 
 # Diretório do key ring do Data Protection: o volume nomeado novo herda este dono e
 # permissão restrita (somente o usuário não-root da imagem).

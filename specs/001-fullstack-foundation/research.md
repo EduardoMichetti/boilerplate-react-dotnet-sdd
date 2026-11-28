@@ -1078,7 +1078,10 @@ recebem 404 JSON. Em desenvolvimento, `vite dev` encaminha `/api`, `/openapi` e
 
 **Rationale**: mesma origem real sem CORS, uma stack por tenant (Constituição IV),
 cookie `__Host-` e CSRF já desenhados na L2. Arquivos com ponto (`.vite/`) são excluídos
-pelo provedor físico padrão.
+pelo provedor físico padrão. *(Corrigido em 2026-11-28, T179: o provedor físico só exclui
+arquivos cujo nome começa com ponto, não arquivos dentro de pastas com ponto — o teste
+T176 obteve 200 em `/.vite/id-build.txt`; a API bloqueia explicitamente, com 404, qualquer
+segmento de caminho com ponto inicial antes dos arquivos estáticos.)*
 
 **Alternatives considered**: Nginx/serviço estático por instalação (serviço extra e
 configuração de proxy por tenant); CDN/origem separada (CORS e cookies cross-site);
