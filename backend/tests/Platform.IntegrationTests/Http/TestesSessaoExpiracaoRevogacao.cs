@@ -5,7 +5,7 @@ using System.Text.Json;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
+using Platform.IntegrationTests.Http.Support;
 using Xunit;
 
 /// <summary>

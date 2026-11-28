@@ -1,6 +1,6 @@
 namespace App.Api.Access;
 
-using Platform.Application.Access.Portas;
+using Platform.Application.Access.Ports;
 using Platform.Application.Tenancy;
 
 /// <summary>

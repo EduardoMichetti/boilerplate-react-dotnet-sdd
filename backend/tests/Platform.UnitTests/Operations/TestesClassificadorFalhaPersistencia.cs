@@ -2,8 +2,8 @@ namespace Platform.UnitTests.Operations;
 
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Platform.Application.Access.Operacoes;
-using Platform.Infrastructure.Access.Operacoes;
+using Platform.Application.Access.Operations;
+using Platform.Infrastructure.Access.Operations;
 using Xunit;
 
 /// <summary>

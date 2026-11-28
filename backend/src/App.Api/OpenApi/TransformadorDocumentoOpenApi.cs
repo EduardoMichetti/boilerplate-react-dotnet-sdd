@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Platform.Application.Access;
-using Platform.Domain.Resultados;
+using Platform.Domain.Results;
 
 /// <summary>
 /// Documento OpenAPI servido em <c>/openapi/v1.json</c> alinhado ao contrato L2 promovido

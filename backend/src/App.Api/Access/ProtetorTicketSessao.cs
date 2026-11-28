@@ -5,7 +5,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
-using Platform.Application.Access.Portas;
+using Platform.Application.Access.Ports;
 
 /// <summary>
 /// Claims do ticket persistido: só referências e o carimbo de segurança (sem concessões).

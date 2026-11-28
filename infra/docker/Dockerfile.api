@@ -14,10 +14,10 @@ COPY ["backend/src/Platform.Application/Platform.Application.csproj", "backend/s
 COPY ["backend/src/Platform.Application/packages.lock.json", "backend/src/Platform.Application/"]
 COPY ["backend/src/Platform.Infrastructure/Platform.Infrastructure.csproj", "backend/src/Platform.Infrastructure/"]
 COPY ["backend/src/Platform.Infrastructure/packages.lock.json", "backend/src/Platform.Infrastructure/"]
-COPY ["backend/src/Platform.Modulos/Platform.Modulos.csproj", "backend/src/Platform.Modulos/"]
-COPY ["backend/src/Platform.Modulos/packages.lock.json", "backend/src/Platform.Modulos/"]
-COPY ["backend/src/App.Composicao/App.Composicao.csproj", "backend/src/App.Composicao/"]
-COPY ["backend/src/App.Composicao/packages.lock.json", "backend/src/App.Composicao/"]
+COPY ["backend/src/Platform.Modules/Platform.Modules.csproj", "backend/src/Platform.Modules/"]
+COPY ["backend/src/Platform.Modules/packages.lock.json", "backend/src/Platform.Modules/"]
+COPY ["backend/src/App.Composition/App.Composition.csproj", "backend/src/App.Composition/"]
+COPY ["backend/src/App.Composition/packages.lock.json", "backend/src/App.Composition/"]
 COPY ["backend/src/App.Api/App.Api.csproj", "backend/src/App.Api/"]
 COPY ["backend/src/App.Api/packages.lock.json", "backend/src/App.Api/"]
 
@@ -28,8 +28,8 @@ RUN dotnet restore "backend/src/App.Api/App.Api.csproj" --locked-mode
 COPY ["backend/src/Platform.Domain/", "backend/src/Platform.Domain/"]
 COPY ["backend/src/Platform.Application/", "backend/src/Platform.Application/"]
 COPY ["backend/src/Platform.Infrastructure/", "backend/src/Platform.Infrastructure/"]
-COPY ["backend/src/Platform.Modulos/", "backend/src/Platform.Modulos/"]
-COPY ["backend/src/App.Composicao/", "backend/src/App.Composicao/"]
+COPY ["backend/src/Platform.Modules/", "backend/src/Platform.Modules/"]
+COPY ["backend/src/App.Composition/", "backend/src/App.Composition/"]
 COPY ["backend/src/App.Api/", "backend/src/App.Api/"]
 
 # Compilar e publicar a API sem SDK ou credenciais no pacote final

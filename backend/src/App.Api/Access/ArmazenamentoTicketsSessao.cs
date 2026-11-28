@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
 using Platform.Application;
 using Platform.Application.Access;
-using Platform.Application.Access.CasosUso;
-using Platform.Application.Access.Portas;
-using Platform.Application.Auditoria;
+using Platform.Application.Access.Ports;
+using Platform.Application.Access.UseCases;
+using Platform.Application.Auditing;
 using Platform.Application.Configuration;
 
 /// <summary>

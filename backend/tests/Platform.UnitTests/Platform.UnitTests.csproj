@@ -13,6 +13,6 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\Comum\RelogioControlavel.cs" Link="Comum\RelogioControlavel.cs" />
+    <Compile Include="..\Common\RelogioControlavel.cs" Link="Common\RelogioControlavel.cs" />
   </ItemGroup>
 </Project>

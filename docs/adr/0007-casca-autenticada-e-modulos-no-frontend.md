@@ -36,9 +36,9 @@ Para o crescimento do projeto faltam três respostas:
   módulo ocupa uma pasta em cada lado, com o **mesmo id**:
 
   ```
-  backend/src/Modules/<Modulo>.Contratos/   declaração, permissões, contratos públicos
+  backend/src/Modules/<Modulo>.Contracts/   declaração, permissões, contratos públicos
   backend/src/Modules/<Modulo>/             implementação
-  backend/src/App.Composicao/               lista única do backend (ADR 0005)
+  backend/src/App.Composition/              lista única do backend (ADR 0005)
   frontend/src/modules/<id-modulo>/         telas e lógica de interface do módulo
   frontend/src/app/composicao.ts            lista única do frontend
   ```
@@ -127,7 +127,7 @@ frontend/src/modules/<id-modulo>/
 `@modulos/<id>`; passaram a `screens/`, `components/` e `@modules/<id>` para seguir a
 Constituição IX — pastas físicas em inglês — e as pastas já usadas pela fundação.)*
 
-- **Lista única** em `frontend/src/app/composicao.ts`, espelho da `App.Composicao`:
+- **Lista única** em `frontend/src/app/composicao.ts`, espelho da `App.Composition`:
   incluir módulo = criar a pasta e acrescentar o manifesto à lista; omitir = remover.
 - **Carregamento sob demanda**: as rotas de cada módulo são importadas com `import()`,
   gerando um chunk por módulo, fora do orçamento inicial (NFR-013). Módulo fora da lista
@@ -138,7 +138,7 @@ Constituição IX — pastas físicas em inglês — e as pastas já usadas pela
   outros módulos) e teste que confere importações × dependências declaradas, ciclos e
   ids duplicados.
 - **Coerência com o backend**: teste no CI confere que os ids da lista do frontend e os
-  da `App.Composicao` são os mesmos. Em runtime, módulo que não aparece em `modules` de
+  da `App.Composition` são os mesmos. Em runtime, módulo que não aparece em `modules` de
   `/context` não mostra menu nem rotas (defesa em profundidade; pela composição em
   compilação, isso não deve ocorrer).
 - **Menu por permissão é só apresentação**: o item de menu de um módulo aparece se o

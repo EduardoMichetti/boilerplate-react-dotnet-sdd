@@ -1,8 +1,8 @@
 namespace Platform.UnitTests.Access;
 
 using Platform.Domain.Access;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Identificadores;
+using Platform.Domain.Auditing;
+using Platform.Domain.Identifiers;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Xunit;
 

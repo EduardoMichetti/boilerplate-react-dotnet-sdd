@@ -3,14 +3,14 @@ namespace Platform.IntegrationTests.Tenancy;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Identificadores;
-using Platform.Domain.Tempo;
+using Platform.Domain.Auditing;
+using Platform.Domain.Identifiers;
+using Platform.Domain.Time;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Suporte;
-using Platform.Testes.Comum;
+using Platform.IntegrationTests.Support;
+using Platform.Tests.Common;
 using Xunit;
 
 /// <summary>

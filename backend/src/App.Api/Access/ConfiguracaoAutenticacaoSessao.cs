@@ -307,9 +307,9 @@ public static class ConfiguracaoAutenticacaoSessao
         servicos.AddHttpContextAccessor();
         servicos.AddScoped<EstadoRequisicaoAcesso>();
         servicos.AddScoped<ContextoNegacaoSessao>();
-        servicos.AddScoped<Platform.Application.Access.Portas.IContextoNegacaoSessao>(p => p.GetRequiredService<ContextoNegacaoSessao>());
+        servicos.AddScoped<Platform.Application.Access.Ports.IContextoNegacaoSessao>(p => p.GetRequiredService<ContextoNegacaoSessao>());
         servicos.AddSingleton<ProtetorTicketSessao>();
-        servicos.AddSingleton<Platform.Application.Access.Portas.IProtetorTicketSessao>(p => p.GetRequiredService<ProtetorTicketSessao>());
+        servicos.AddSingleton<Platform.Application.Access.Ports.IProtetorTicketSessao>(p => p.GetRequiredService<ProtetorTicketSessao>());
         servicos.AddSingleton<ArmazenamentoTicketsSessao>();
         servicos.AddSingleton<EmissorCookieSessao>();
 

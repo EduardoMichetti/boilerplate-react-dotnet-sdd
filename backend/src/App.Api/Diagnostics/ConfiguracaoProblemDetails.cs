@@ -5,9 +5,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Application;
-using Platform.Application.Auditoria;
+using Platform.Application.Auditing;
 using Platform.Application.Configuration;
-using Platform.Domain.Resultados;
+using Platform.Domain.Results;
 using Platform.Domain.Tenancy;
 
 namespace App.Api.Diagnostics;

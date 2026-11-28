@@ -8,9 +8,9 @@ using Platform.Domain.Tenancy;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
-using Platform.IntegrationTests.Suporte;
-using Platform.Testes.Comum;
+using Platform.IntegrationTests.Http.Support;
+using Platform.IntegrationTests.Support;
+using Platform.Tests.Common;
 using Xunit;
 
 /// <summary>

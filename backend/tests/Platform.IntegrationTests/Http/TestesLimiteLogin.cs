@@ -3,7 +3,7 @@ namespace Platform.IntegrationTests.Http;
 using System.Net;
 using System.Text.Json;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
+using Platform.IntegrationTests.Http.Support;
 using Xunit;
 
 /// <summary>

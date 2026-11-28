@@ -5,12 +5,12 @@ using App.Api.Diagnostics;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Extensions.Options;
 using Platform.Application.Access;
-using Platform.Application.Access.CasosUso;
-using Platform.Application.Access.Contratos;
-using Platform.Application.Access.Portas;
+using Platform.Application.Access.Contracts;
+using Platform.Application.Access.Ports;
+using Platform.Application.Access.UseCases;
 using Platform.Application.Configuration;
 using Platform.Domain.Access;
-using Platform.Domain.Resultados;
+using Platform.Domain.Results;
 
 /// <summary>
 /// As cinco rotas L2 de <c>/api/v1</c> (G15). Ordem G2: limiter (login) → tenant → marcador →

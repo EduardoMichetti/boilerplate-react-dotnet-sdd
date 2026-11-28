@@ -1,9 +1,9 @@
 namespace Platform.Operations;
 
-using Platform.Application.Auditoria;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Identificadores;
-using Platform.Domain.Tempo;
+using Platform.Application.Auditing;
+using Platform.Domain.Auditing;
+using Platform.Domain.Identifiers;
+using Platform.Domain.Time;
 
 /// <summary>
 /// Contexto operacional confiável para o host Platform.Operations (FR-033).

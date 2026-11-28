@@ -6,7 +6,7 @@ using App.Api.OpenApi;
 using App.Api.Testing;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Platform.Application.Auditoria;
+using Platform.Application.Auditing;
 using Platform.Application.Configuration;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure;

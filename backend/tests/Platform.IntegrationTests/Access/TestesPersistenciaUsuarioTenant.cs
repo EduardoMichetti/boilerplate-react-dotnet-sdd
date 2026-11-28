@@ -3,12 +3,12 @@ namespace Platform.IntegrationTests.Access;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Platform.Domain.Access;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Identificadores;
+using Platform.Domain.Auditing;
+using Platform.Domain.Identifiers;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Suporte;
-using Platform.Testes.Comum;
+using Platform.IntegrationTests.Support;
+using Platform.Tests.Common;
 using Xunit;
 
 /// <summary>

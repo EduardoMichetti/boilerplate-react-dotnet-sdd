@@ -170,10 +170,10 @@
         "resolved": "10.0.15",
         "contentHash": "NjzLiZ1/bYx8VwLqHxNnCfDTQQbCY7P1dwT7JM5FiANiaSfI6UKHi0/sla+jyRbOIbPAMJkhWQ/9pH3tMf+IrQ=="
       },
-      "app.composicao": {
+      "app.composition": {
         "type": "Project",
         "dependencies": {
-          "Platform.Modulos": "[1.0.0, )"
+          "Platform.Modules": "[1.0.0, )"
         }
       },
       "platform.application": {
@@ -195,7 +195,7 @@
           "Platform.Application": "[1.0.0, )"
         }
       },
-      "platform.modulos": {
+      "platform.modules": {
         "type": "Project",
         "dependencies": {
           "Platform.Application": "[1.0.0, )",

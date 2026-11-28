@@ -297,10 +297,10 @@
           "xunit.v3.runner.common": "[4.0.3]"
         }
       },
-      "app.composicao": {
+      "app.composition": {
         "type": "Project",
         "dependencies": {
-          "Platform.Modulos": "[1.0.0, )"
+          "Platform.Modules": "[1.0.0, )"
         }
       },
       "platform.application": {
@@ -322,7 +322,7 @@
           "Platform.Application": "[1.0.0, )"
         }
       },
-      "platform.modulos": {
+      "platform.modules": {
         "type": "Project",
         "dependencies": {
           "Platform.Application": "[1.0.0, )",
@@ -332,7 +332,7 @@
       "platform.operations": {
         "type": "Project",
         "dependencies": {
-          "App.Composicao": "[1.0.0, )",
+          "App.Composition": "[1.0.0, )",
           "Platform.Application": "[1.0.0, )",
           "Platform.Infrastructure": "[1.0.0, )"
         }

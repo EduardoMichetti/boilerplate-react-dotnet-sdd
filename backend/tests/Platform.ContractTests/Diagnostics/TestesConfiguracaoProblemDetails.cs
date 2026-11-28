@@ -15,8 +15,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Platform.Application.Access;
 using Platform.Application.Configuration;
-using Platform.ContractTests.Suporte;
-using Platform.Domain.Resultados;
+using Platform.ContractTests.Support;
+using Platform.Domain.Results;
 using Platform.Domain.Tenancy;
 using Xunit;
 

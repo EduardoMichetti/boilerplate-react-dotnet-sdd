@@ -172,17 +172,17 @@ flowchart LR
     Api --> Public[GET /api/v1/tenant<br/>id, nome, buildId]
     Api --> Access[Access L2/L2.1<br/>login, logout, me, context + modules, permissionDetails]
     Api --> ModGroup["/api/v1/modules/idModulo<br/>fora do OpenAPI servido"]
-    Comp[App.Composicao<br/>lista única de módulos] --> Api
+    Comp[App.Composition<br/>lista única de módulos] --> Api
     Comp --> Ops[Platform.Operations]
     Comp --> Mods[Módulos: Contratos + implementação]
-    Mods --> Base[Platform.Modulos<br/>declaração, validação, catálogo efetivo]
+    Mods --> Base[Platform.Modules<br/>declaração, validação, catálogo efetivo]
     ModGroup --> Mods
     Access --> Db[(PostgreSQL da instalação)]
     Public --> Db
 ```
 
 A fundação nunca referencia módulos; módulos consomem outros módulos só por
-`*.Contratos`. O catálogo de permissões (fundação + módulos) é o mesmo na API e no
+`*.Contracts`. O catálogo de permissões (fundação + módulos) é o mesmo na API e no
 operador. Módulos não têm dados na L3. Ver ADRs 0004/0005 (a redigir no gate Q0).
 
 ## Evolução prevista

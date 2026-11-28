@@ -1,7 +1,7 @@
 namespace Platform.Infrastructure.Access;
 
 using Microsoft.EntityFrameworkCore;
-using Platform.Application.Access.Portas;
+using Platform.Application.Access.Ports;
 using Platform.Infrastructure.Persistence.TenantAccess;
 
 /// <summary>

@@ -497,7 +497,7 @@ os cabeçalhos acima só são verificados na interface servida pela API.
 ## 9. Composição de módulos
 
 Seleção em compilação: o produto inclui um módulo referenciando seus projetos e
-adicionando-o à lista de `App.Composicao`; omitir é remover a referência. Sem ativação
+adicionando-o à lista de `App.Composition`; omitir é remover a referência. Sem ativação
 por configuração. `App.Api` e `Platform.Operations` validam a composição na
 inicialização; falha encerra o processo com exit code não zero e diagnóstico seguro
 contendo somente o código abaixo e ids declarados (nunca stack ou configuração).
@@ -517,8 +517,8 @@ contendo somente o código abaixo e ids declarados (nunca stack ou configuraçã
 | `DEPENDENCIA_CICLICA` | ciclo entre módulos, inclusive auto-dependência |
 
 Testes de arquitetura (bloqueantes) cobrem cada código com declarações sintéticas e
-verificam referências: implementação de módulo só referencia `Platform.Modulos`,
-`Platform.Application`, `Platform.Domain` e `*.Contratos` de outros módulos; projetos de
+verificam referências: implementação de módulo só referencia `Platform.Modules`,
+`Platform.Application`, `Platform.Domain` e `*.Contracts` de outros módulos; projetos de
 `backend/src/**` não referenciam nenhum módulo de `backend/tests/**`;
 `Platform.Operations` não inicia servidor HTTP.
 

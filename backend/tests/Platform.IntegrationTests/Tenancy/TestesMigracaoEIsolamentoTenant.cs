@@ -9,7 +9,7 @@ using Platform.Infrastructure.Persistence.DesignTime;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Suporte;
+using Platform.IntegrationTests.Support;
 using Xunit;
 
 /// <summary>

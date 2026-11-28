@@ -6,7 +6,7 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Application.Access;
-using Platform.Domain.Resultados;
+using Platform.Domain.Results;
 using Xunit;
 
 namespace Platform.ContractTests.Architecture;

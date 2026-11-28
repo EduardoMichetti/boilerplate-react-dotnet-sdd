@@ -2,8 +2,8 @@ namespace Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
 using Platform.Application.Access;
 using Platform.Application.Configuration;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Tempo;
+using Platform.Domain.Auditing;
+using Platform.Domain.Time;
 
 /// <summary>
 /// Sessão autenticada persistida e revogável (L2.1, D31): expira por inatividade

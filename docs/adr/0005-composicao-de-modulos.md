@@ -23,21 +23,21 @@ módulo sintético de teste prova o mecanismo.
 
 ### 1. Seleção em compilação por uma lista única (D27)
 
-- Projeto `Platform.Modulos` (`net10.0`, `FrameworkReference Microsoft.AspNetCore.App`,
+- Projeto `Platform.Modules` (`net10.0`, `FrameworkReference Microsoft.AspNetCore.App`,
   referências a `Platform.Application` e `Platform.Domain`): abstração `IModulo`,
   `DeclaracaoModulo`, `ContratoModulo`, `DependenciaContrato`,
   `ValidadorComposicaoModulos`, `CatalogoPermissoesEfetivo : ICatalogoPermissoes`,
   `ExcecaoComposicaoModulos`, `FiltroExigirPermissao` e o contrato da fundação
   `foundation.autorizacao` v1.
-- Projeto `App.Composicao` (referência só a `Platform.Modulos`) com a **lista única** de
+- Projeto `App.Composition` (referência só a `Platform.Modules`) com a **lista única** de
   módulos do produto — vazia na base. Incluir um módulo = referenciar seus projetos e
   acrescentá-lo à lista; omitir = remover a referência.
-- `App.Api` e `Platform.Operations` registram os módulos por `App.Composicao`. A
+- `App.Api` e `Platform.Operations` registram os módulos por `App.Composition`. A
   validação roda depois do `Build()` (permitindo que a fábrica de testes acrescente o
   módulo sintético) e falha a inicialização com exit code não zero.
-- Cada módulo = `<Modulo>.Contratos` (declaração estática e contratos públicos) +
-  `<Modulo>` (implementação). A implementação só referencia `Platform.Modulos`,
-  `Platform.Application`, `Platform.Domain` e `*.Contratos` de outros módulos.
+- Cada módulo = `<Modulo>.Contracts` (declaração estática e contratos públicos) +
+  `<Modulo>` (implementação). A implementação só referencia `Platform.Modules`,
+  `Platform.Application`, `Platform.Domain` e `*.Contracts` de outros módulos.
   *(Decidido em 2026-11-27, G40 em [tasks.md](../../specs/001-fullstack-foundation/tasks.md):
   pastas físicas em inglês (Constituição IX) — `Platform.Modulos` → `Platform.Modules`,
   `App.Composicao` → `App.Composition` e `<Modulo>.Contratos` → `<Modulo>.Contracts`,
@@ -107,7 +107,7 @@ são persistidas. `GET /api/v1/context` ganha `permissionDetails: [{ code, descr
   variantes sem e com módulo. Contratos de módulo ficam em `contracts/openapi.json` dentro
   da pasta do módulo.
 - Módulo sintético em `backend/tests/Modules/Teste.ModuloSintetico` e
-  `Teste.ModuloSintetico.Contratos` (id `teste-sintetico`, permissão
+  `Teste.ModuloSintetico.Contracts` (id `teste-sintetico`, permissão
   `teste-sintetico.eco.ler`, dependência de `foundation.autorizacao` v1, operação
   `GET /api/v1/modules/teste-sintetico/eco`), registrado **somente** pela fábrica de
   testes.
@@ -118,7 +118,7 @@ são persistidas. `GET /api/v1/context` ganha `permissionDetails: [{ code, descr
 
 ### 7. Imagem `operations` em base `aspnet`
 
-Como `Platform.Modulos` referencia o framework ASP.NET Core (filtros e grupos de rotas),
+Como `Platform.Modules` referencia o framework ASP.NET Core (filtros e grupos de rotas),
 a imagem `operations` passa de `runtime:10.0.12` para `aspnet:10.0.12` (10.0.15 desde G36). O host
 operacional continua **sem** servidor HTTP: o teste de arquitetura garante que
 `Platform.Operations` não inicia Kestrel.

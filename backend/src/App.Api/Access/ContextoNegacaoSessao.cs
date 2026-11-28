@@ -3,8 +3,8 @@ namespace App.Api.Access;
 using App.Api.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Application.Access;
-using Platform.Application.Access.Portas;
-using Platform.Application.Auditoria;
+using Platform.Application.Access.Ports;
+using Platform.Application.Auditing;
 
 /// <summary>
 /// Implementação scoped de <see cref="IContextoNegacaoSessao"/>: guarda o motivo da negação da
