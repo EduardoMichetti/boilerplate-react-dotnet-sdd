@@ -175,7 +175,7 @@ Lacunas encontradas durante a geração. Valem como requisito das tasks abaixo; 
 
 **Checkpoint (Q0.1)**: T226 mesclada com CI verde; nenhuma pasta fora da lista em inglês; Phases 24 e 25 partem dos nomes novos.
 
-**Registro do checkpoint Q0.1 (2026-11-27, branch `feat/t226-nomes-pastas`; Backend CI verde pendente do PR)**:
+**Registro do checkpoint Q0.1 (2026-11-27, branch `feat/t226-nomes-pastas`, mesclada em `feat/l3-interface-modulos` pelo PR #2 em 2026-11-28; Backend CI verde pendente do PR da L3 para `main` — o `backend-ci.yml` só dispara em `push`/`pull_request` para `main`, então o PR #2 não rodou CI; aceite local abaixo)**:
 
 | Item | Resultado |
 |---|---|
