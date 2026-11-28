@@ -49,6 +49,9 @@ public sealed record OpcoesFabricaApi
     /// <summary>Tenant configurado; nulo usa o da instalação (outro valor simula marcador divergente).</summary>
     public Guid? IdTenantConfigurado { get; init; }
 
+    /// <summary>Web root com o build da interface; nulo mantém o padrão do host (sem build).</summary>
+    public string? DiretorioWebRoot { get; init; }
+
     /// <summary>Configurações adicionais (certificado etc.).</summary>
     public IReadOnlyDictionary<string, string?> Extras { get; init; } = new Dictionary<string, string?>();
 
@@ -65,6 +68,7 @@ public sealed class FabricaApiInstalacao : WebApplicationFactory<Program>
     private readonly InstalacaoTestePostgres _instalacao;
     private readonly OpcoesFabricaApi _opcoes;
     private readonly bool _diretorioProprio;
+    private readonly BuildInterfaceSintetico? _buildProprio;
 
     /// <summary>
     /// Cria a fábrica.
@@ -79,6 +83,10 @@ public sealed class FabricaApiInstalacao : WebApplicationFactory<Program>
         _opcoes = opcoes ?? new OpcoesFabricaApi();
         _diretorioProprio = _opcoes.DiretorioChaves is null;
         DiretorioChaves = _opcoes.DiretorioChaves ?? Directory.CreateTempSubdirectory("bps-chaves-").FullName;
+
+        // Fora de Development/Testes a API exige o build da interface (T179): build sintético próprio.
+        bool exigeInterface = _opcoes.Ambiente is not ("Development" or "Testes");
+        _buildProprio = exigeInterface && _opcoes.DiretorioWebRoot is null ? new BuildInterfaceSintetico() : null;
     }
 
     /// <summary>Relógio controlável usado pela API.</summary>
@@ -170,6 +178,11 @@ public sealed class FabricaApiInstalacao : WebApplicationFactory<Program>
         builder.UseSetting("EstadoTenant", _opcoes.Estado.ToString());
         builder.UseSetting("StringsConexao:BancoApp", _instalacao.StringConexaoExecucao);
         builder.UseSetting("ProtecaoDados:DiretorioChaves", DiretorioChaves);
+        if ((_opcoes.DiretorioWebRoot ?? _buildProprio?.Diretorio) is { } raizWeb)
+        {
+            builder.UseSetting(WebHostDefaults.WebRootKey, raizWeb);
+        }
+
         if (_opcoes.InatividadeMinutos is not null)
         {
             builder.UseSetting("Sessao:InatividadeMinutos", _opcoes.InatividadeMinutos);
@@ -217,6 +230,11 @@ public sealed class FabricaApiInstalacao : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (disposing)
+        {
+            _buildProprio?.Dispose();
+        }
+
         if (disposing && _diretorioProprio)
         {
             try

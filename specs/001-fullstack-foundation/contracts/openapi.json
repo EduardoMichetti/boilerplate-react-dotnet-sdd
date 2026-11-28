@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "boilerplate-react-dotnet-sdd - L2 Tenant Access API",
-    "version": "2.1.0",
-    "description": "Contrato L2/I2 implementado (Parada L2-2, 2026-11-08), revisado na L2.1 (2.1.0, 2026-11-24, aditivo) e servido em /openapi/v1.json. Rotas REST de recurso (G15, 2026-11-08): POST /api/v1/sessions (login, 201), DELETE /api/v1/sessions/current (logout, 204), GET /api/v1/antiforgery-token. Contas, permissões, sessões revogáveis e auditoria operacional ficam no banco da própria instalação. As cinco operações de acesso exigem X-Tenant-Id; header nunca seleciona conexão. Cookie de produção __Host-bps-session; somente Development HTTP localhost usa bps-session. Expiração por inatividade (padrão 30 min, 5–240) ou teto absoluto (padrão 600 min, 30–720), o que ocorrer primeiro, ambos fixados na emissão; o uso renova só a inatividade, CSRF explícito e concessões atuais. P0 do plano exige credenciais runtime/operador/owner distintas, key ring privado persistente e transporte apropriado antes de habilitar login. Sem cadastro público, painel, frontend ou listagem global de tenants."
+    "version": "2.2.0",
+    "description": "Contrato L2/I2 implementado (Parada L2-2, 2026-11-08), revisado na L2.1 (2.1.0, 2026-11-24, aditivo) e na L3 (2.2.0, 2026-11-28, aditivo: GET /api/v1/tenant anônima com a identidade pública da instalação e o buildId da interface) e servido em /openapi/v1.json. Rotas REST de recurso (G15, 2026-11-08): POST /api/v1/sessions (login, 201), DELETE /api/v1/sessions/current (logout, 204), GET /api/v1/antiforgery-token. Contas, permissões, sessões revogáveis e auditoria operacional ficam no banco da própria instalação. As cinco operações de acesso exigem X-Tenant-Id; header nunca seleciona conexão. Cookie de produção __Host-bps-session; somente Development HTTP localhost usa bps-session. Expiração por inatividade (padrão 30 min, 5–240) ou teto absoluto (padrão 600 min, 30–720), o que ocorrer primeiro, ambos fixados na emissão; o uso renova só a inatividade, CSRF explícito e concessões atuais. P0 do plano exige credenciais runtime/operador/owner distintas, key ring privado persistente e transporte apropriado antes de habilitar login. Sem cadastro público, painel, frontend ou listagem global de tenants."
   },
   "x-increment": "I2",
   "servers": [
@@ -283,6 +283,40 @@
           },
           "409": {
             "$ref": "#/components/responses/TenantUnavailable"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/v1/tenant": {
+      "get": {
+        "operationId": "getPublicTenant",
+        "tags": [
+          "TenantContext"
+        ],
+        "summary": "Consultar a identidade pública da instalação",
+        "description": "Anônima: sem X-Tenant-Id (header presente é ignorado) e sem lookup de sessão. Devolve id, nome de exibição e buildId da interface servida com a instalação ativa ou inativa, sem revelar o estado. Configuração inválida, marcador divergente, cadeia de migrations incompleta ou banco indisponível → 503 genérico. Não emite cookies. Adicionada na 2.2.0 (L3, G33).",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Identidade pública da instalação.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTenant"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -636,6 +670,30 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "PublicTenant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName",
+          "buildId"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/NonEmptyUuid"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "buildId": {
+            "type": "string",
+            "pattern": "^(sem-interface|[0-9a-f]{32})$",
+            "description": "32 hexadecimais minúsculos (hash de conteúdo do build da interface servida) ou sem-interface quando não há build (somente Development/Testes)."
           }
         }
       },

@@ -1,15 +1,18 @@
 namespace Platform.ContractTests.Support;
 
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Platform.Application.Configuration;
 using Platform.Application.Tenancy;
 using Platform.Domain.Tenancy;
 using Platform.Tests.Common;
+using Xunit;
 
 /// <summary>
 /// Host da API para os testes de contrato em Production (T119): certificado de teste gerado na
@@ -31,16 +34,38 @@ public sealed class FabricaApiContrato : WebApplicationFactory<Program>
     private readonly string _diretorioChaves = Directory.CreateTempSubdirectory("bps-chaves-contrato-").FullName;
     private readonly OpcoesInstalacaoTenant _opcoes;
     private readonly IVerificadorIdentidadeBancoTenant _verificador;
+    private readonly string _ambiente;
+    private readonly BuildInterfaceSintetico? _buildProprio;
+    private readonly string _diretorioWebRoot;
 
     /// <summary>
     /// Cria a fábrica.
     /// </summary>
     /// <param name="opcoes">Opções da instalação; nulo usa as válidas e ativas.</param>
     /// <param name="verificador">Verificador do marcador; nulo usa um marcador pronto e coincidente.</param>
-    public FabricaApiContrato(OpcoesInstalacaoTenant? opcoes = null, IVerificadorIdentidadeBancoTenant? verificador = null)
+    /// <param name="ambiente">Ambiente do host (Production por padrão).</param>
+    /// <param name="build">Build da interface usado como web root; nulo cria um build sintético completo.</param>
+    /// <param name="semBuild">Usa um web root vazio (sem interface), ignorando <paramref name="build"/>.</param>
+    public FabricaApiContrato(
+        OpcoesInstalacaoTenant? opcoes = null,
+        IVerificadorIdentidadeBancoTenant? verificador = null,
+        string ambiente = "Production",
+        BuildInterfaceSintetico? build = null,
+        bool semBuild = false)
     {
         _opcoes = opcoes ?? CriarOpcoesValidas();
         _verificador = verificador ?? new VerificadorIdentidadeBancoFake(() => Task.FromResult(MarcadorPronto()));
+        _ambiente = ambiente;
+        if (semBuild)
+        {
+            _buildProprio = new BuildInterfaceSintetico(comIndex: false, comIdBuild: false);
+            _diretorioWebRoot = _buildProprio.Diretorio;
+        }
+        else
+        {
+            _buildProprio = build is null ? new BuildInterfaceSintetico() : null;
+            _diretorioWebRoot = (build ?? _buildProprio!).Diretorio;
+        }
     }
 
     /// <summary>
@@ -76,16 +101,32 @@ public sealed class FabricaApiContrato : WebApplicationFactory<Program>
         HandleCookies = false,
     });
 
+    /// <summary>Mensagens e exceções registradas pelo host (todas as categorias).</summary>
+    public ConcurrentQueue<string> Logs { get; } = new();
+
+    /// <summary>
+    /// Exige que a API não inicialize e devolve o diagnóstico: a exceção recebida mais os logs
+    /// capturados (G30: a causa pode chegar só pelo log quando o host já foi descartado).
+    /// </summary>
+    /// <returns>Texto da exceção seguido dos logs.</returns>
+    public string ExigirFalhaInicializacao()
+    {
+        Exception erro = Assert.ThrowsAny<Exception>(() => CreateClient());
+        return erro + Environment.NewLine + string.Join(Environment.NewLine, Logs);
+    }
+
     /// <inheritdoc />
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.UseEnvironment("Production");
+        builder.UseEnvironment(_ambiente);
+        builder.UseSetting(WebHostDefaults.WebRootKey, _diretorioWebRoot);
         builder.UseSetting("ProtecaoDados:DiretorioChaves", _diretorioChaves);
         builder.UseSetting("ProtecaoDados:ArquivoCertificado", _certificado.ArquivoCertificado);
         builder.UseSetting("ProtecaoDados:ArquivoSenhaCertificado", _certificado.ArquivoSenha);
         builder.UseSetting("Sessao:InatividadeMinutos", "30");
         builder.UseSetting("Sessao:TetoAbsolutoMinutos", "600");
+        builder.ConfigureLogging(registro => registro.AddProvider(new ProvedorLogsContrato(Logs)));
         builder.ConfigureTestServices(servicos =>
         {
             servicos.RemoveAll<IOptions<OpcoesInstalacaoTenant>>();
@@ -102,6 +143,7 @@ public sealed class FabricaApiContrato : WebApplicationFactory<Program>
         if (disposing)
         {
             _certificado.Dispose();
+            _buildProprio?.Dispose();
             try
             {
                 Directory.Delete(_diretorioChaves, recursive: true);
@@ -120,6 +162,41 @@ public sealed class FabricaApiContrato : WebApplicationFactory<Program>
 /// <param name="acaoLeitura">Leitura simulada.</param>
 public sealed class VerificadorIdentidadeBancoFake(Func<Task<IdentidadeBancoTenantSnapshot>> acaoLeitura) : IVerificadorIdentidadeBancoTenant
 {
+    private int _leituras;
+
+    /// <summary>Quantidade de leituras do marcador.</summary>
+    public int Leituras => Volatile.Read(ref _leituras);
+
     /// <inheritdoc />
-    public Task<IdentidadeBancoTenantSnapshot> LerAsync(CancellationToken tokenCancelamento = default) => acaoLeitura();
+    public Task<IdentidadeBancoTenantSnapshot> LerAsync(CancellationToken tokenCancelamento = default)
+    {
+        Interlocked.Increment(ref _leituras);
+        return acaoLeitura();
+    }
+}
+
+/// <summary>
+/// Provedor de log que guarda mensagem e exceção de cada entrada (diagnóstico de inicialização).
+/// </summary>
+/// <param name="destino">Fila de destino.</param>
+public sealed class ProvedorLogsContrato(ConcurrentQueue<string> destino) : ILoggerProvider
+{
+    /// <inheritdoc />
+    public ILogger CreateLogger(string categoryName) => new Registrador(categoryName, destino);
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+    }
+
+    private sealed class Registrador(string categoria, ConcurrentQueue<string> destino) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            destino.Enqueue($"{categoria}|{logLevel}|{formatter(state, exception)}|{exception}");
+    }
 }
