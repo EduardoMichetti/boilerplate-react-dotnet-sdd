@@ -1,11 +1,11 @@
 namespace Platform.IntegrationTests.Http;
 
 using System.Net;
-using Platform.Domain.Auditoria;
+using Platform.Domain.Auditing;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
+using Platform.IntegrationTests.Http.Support;
 using Xunit;
 
 /// <summary>

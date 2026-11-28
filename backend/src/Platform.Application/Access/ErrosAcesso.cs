@@ -1,6 +1,6 @@
 namespace Platform.Application.Access;
 
-using Platform.Domain.Resultados;
+using Platform.Domain.Results;
 
 /// <summary>
 /// Catálogo de plataforma dos erros de acesso (únicos a usar <see cref="TipoErro.NaoAutenticado"/>, G5).

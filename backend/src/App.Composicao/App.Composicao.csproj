@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- Lista única de módulos do produto (ADR 0005, D27), vazia na base. Incluir um módulo =
-       referenciar seus projetos aqui e acrescentá-lo à lista; omitir = remover a referência. -->
-  <ItemGroup>
-    <ProjectReference Include="..\Platform.Modulos\Platform.Modulos.csproj" />
-  </ItemGroup>
-</Project>

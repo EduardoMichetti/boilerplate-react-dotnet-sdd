@@ -2,7 +2,7 @@ namespace Platform.Infrastructure.Persistence.TenantAccess.Configurations;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Platform.Domain.Auditoria;
+using Platform.Domain.Auditing;
 
 /// <summary>
 /// Mapeamento compartilhado dos metadados de auditoria (data-model §4) e de enums persistidos

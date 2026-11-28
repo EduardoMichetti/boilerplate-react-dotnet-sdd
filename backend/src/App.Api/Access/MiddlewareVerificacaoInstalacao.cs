@@ -2,7 +2,7 @@ namespace App.Api.Access;
 
 using App.Api.Diagnostics;
 using Microsoft.Extensions.Options;
-using Platform.Application.Auditoria;
+using Platform.Application.Auditing;
 using Platform.Application.Configuration;
 using Platform.Application.Tenancy;
 

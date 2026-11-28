@@ -117,7 +117,7 @@ o roteiro). Navegadores (L3): duas últimas versões estáveis de Chrome, Edge e
 desktop (todas com `<dialog>` e `inert` nativos); E2E bloqueante só em Chromium.
 
 **Project Type**: monólito modular web. L2.1 não cria projeto. L3: dois projetos novos
-de backend (`Platform.Modulos`, `App.Composicao`), um projeto `frontend/` e o módulo
+de backend (`Platform.Modules`, `App.Composition`), um projeto `frontend/` e o módulo
 sintético de SC-004 sob `backend/tests/`.
 
 **Performance Goals**: L2.1 — no máximo 1 escrita de uso por minuto por sessão; nenhuma
@@ -148,7 +148,7 @@ Constituição [2.3.0](../../.specify/memory/constitution.md). PASS refere-se ao
 
 | Princípio | L2.1 (pré / pós) | L3 (pré / pós) | Evidência / gate de implementação |
 |---|---|---|---|
-| I. Arquitetura modular | PASS / PASS | PASS / PASS | L2.1: regra de validade em Application (`ValidacaoSessaoAtual`, `CasoUsoRegistrarUsoSessao`), filtro HTTP em App.Api, persistência em Infrastructure. L3: módulos como projetos próprios compostos em `App.Composicao`; frontend sem regra de negócio. |
+| I. Arquitetura modular | PASS / PASS | PASS / PASS | L2.1: regra de validade em Application (`ValidacaoSessaoAtual`, `CasoUsoRegistrarUsoSessao`), filtro HTTP em App.Api, persistência em Infrastructure. L3: módulos como projetos próprios compostos em `App.Composition`; frontend sem regra de negócio. |
 | II. Contratos explícitos | PASS / PASS | PASS / PASS | Campos de sessão e `permissionDetails` documentados; descrições declaradas junto do código da permissão; dependências de módulos por contrato com versão maior. |
 | III. Stack | PASS / PASS | PASS cond. Q0 / PASS cond. Q0 | L2.1 sem dependência. L3: pins exatos, TS estrito, desvio TS 7.0.2 → 6.0.3 (D24); nenhuma lib de estado/modal acrescentada (D35); TanStack Query, plugin ESLint da Query, husky e lint-staged aprovados pela ADR 0006 (G37), sem `overrides`. |
 | IV. Isolamento | PASS / PASS | PASS / PASS | Sessão, uso e limpeza no banco da própria instalação; cookie host-only. Interface sem armazenamento no navegador; mesmo bundle para qualquer instalação. A×B segue provado por testes de backend. |
@@ -225,13 +225,13 @@ backend/src/
 │                                    #   UltimoUsoEm), configuração EF, CHECKs/índices, RepositorioSessoes (registro
 │                                    #   de uso, repetição de revogação), migration inicial regenerada, limpeza pela
 │                                    #   expiração efetiva; L3: CHECK com hífen (nova regeneração)
-├── Platform.Modulos/                # L3 NOVO: IModulo, DeclaracaoModulo (Permissoes = DefinicaoPermissao),
+├── Platform.Modules/                # L3 NOVO: IModulo, DeclaracaoModulo (Permissoes = DefinicaoPermissao),
 │                                    #   ValidadorComposicaoModulos, CatalogoPermissoesEfetivo, foundation.autorizacao v1,
 │                                    #   Authorization/FiltroExigirPermissao (vindo de App.Api, G31)
-├── App.Composicao/                  # L3 NOVO: lista única de módulos (vazia na base)
+├── App.Composition/                 # L3 NOVO: lista única de módulos (vazia na base)
 ├── App.Api/
 │   ├── Access/                      # L2.1: FiltroInstalacaoAtiva, FiltroExigirPermissao (G31; movido a
-│   │                                #   Platform.Modulos na L3), FiltroRegistroUsoSessao, ContextoNegacaoSessao, emissão (cookie/ticket no teto), respostas
+│   │                                #   Platform.Modules na L3), FiltroRegistroUsoSessao, ContextoNegacaoSessao, emissão (cookie/ticket no teto), respostas
 │   │                                #   com idleTimeoutMinutes/sessionIdleTimeoutMinutes; L3: modules, permissionDetails
 │   ├── Interface/                   # L3 NOVO: arquivos estáticos, fallback, cabeçalhos, buildId
 │   ├── Modules/                     # L3 NOVO: grupo /api/v1/modules/{id} (com registro de uso)
@@ -241,7 +241,7 @@ backend/tests/
 ├── Platform.UnitTests/              # L2.1: opções/faixas, expiração efetiva, limitação; L3: validador, descrições
 ├── Platform.IntegrationTests/       # L2.1: matriz de sessão com PostgreSQL real, CHECKs, concorrência, limpeza; L3: interface, SC-004
 ├── Platform.ContractTests/          # L2.1: openapi 2.1.0; L3: OpenAPI idêntico, headers, 404 JSON, arquitetura
-└── Modules/                         # L3: Teste.ModuloSintetico(.Contratos)
+└── Modules/                         # L3: Teste.ModuloSintetico(.Contracts)
 frontend/                            # L3 NOVO
 ├── package.json / package-lock.json / .nvmrc / orcamento.json   # lint-staged no package.json (G37)
 ├── .husky/pre-commit # lint-staged (instalado pelo `prepare` apontando para a raiz; HUSKY=0 no CI/imagem)
@@ -270,12 +270,12 @@ docs/adr/                            # L2.1: 0002 revisada; L3: 0004, 0005, 0006
 **Structure Decision**: a L2.1 não cria projetos: a regra de validade e o registro de uso
 ficam em Application (testáveis sem HTTP), o filtro que decide "requisição aceita" fica
 em App.Api (único ponto que conhece o resultado da autorização) e a persistência em
-Infrastructure. A estrutura L3 permanece a do plano de 2026-11-23: `Platform.Modulos`
-concentra abstração e validação; `App.Composicao` é o único ponto de inclusão de módulos,
+Infrastructure. A estrutura L3 permanece a do plano de 2026-11-23: `Platform.Modules`
+concentra abstração e validação; `App.Composition` é o único ponto de inclusão de módulos,
 referenciado por `App.Api` e `Platform.Operations`. No frontend da L3 não há
 `src/modules/` nem `src/app/composicao.ts`: entram com o primeiro módulo de negócio real,
 conforme D39/ADR 0007 §4 (pasta por módulo com `manifesto.ts` e `publico.ts`, lista única
-espelhando a `App.Composicao`, chunk por módulo).
+espelhando a `App.Composition`, chunk por módulo).
 
 ## Phase 0 — pesquisa e decisões
 
@@ -483,7 +483,7 @@ regenerada (D32), validada em banco novo.
 | **R1 — opções e persistência** | R0 | `OpcoesSessao` + validador (faixas, cruzada, chave obsoleta; `.env.local` com a chave antiga vazia continua aceito); entidade com teto/janela/último uso e expiração efetiva; configuração EF, CHECKs, índices; migration inicial regenerada; testes de unidade e de CHECK com PostgreSQL real. |
 | **R2 — emissão, validação, uso e revogações** | R1 | Login grava os três campos; cookie/ticket no teto; `ValidacaoSessaoAtual` com `MotivoNegacaoSessao` e log `SessaoNegada` (D37); `FiltroRegistroUsoSessao` + `CasoUsoRegistrarUsoSessao`; repetição de revogações; `/me` e login com campos novos; `openapi.json` 2.1.0 no mesmo conjunto; matriz §7.1 com relógio controlado. |
 | **R3 — limpeza, infra, docs e aceite L2.1** | R2 | `sessao limpar` pela expiração efetiva; `.env.example`/Compose; README/quickstart §7.1; regressão completa §6; Backend CI verde; registro de evidências em tasks.md. **Fim da L2.1 — só então Q0.** |
-| Q0 — decisões L3 | R3 | Dependências e pin TS aprovados; ADRs 0004/0005; SC-004 confirmado; projetos `Platform.Modulos`/`App.Composicao` e esqueleto `frontend/` com `buildId` criados (antecipados para que a imagem da Q1 já tenha `buildId`). |
+| Q0 — decisões L3 | R3 | Dependências e pin TS aprovados; ADRs 0004/0005; SC-004 confirmado; projetos `Platform.Modules`/`App.Composition` e esqueleto `frontend/` com `buildId` criados (antecipados para que a imagem da Q1 já tenha `buildId`). |
 | Q1 — superfície da interface (backend) | Q0 | Como no plano anterior; `openapi.json` atualizado com `/tenant` (2.2.0, G33). |
 | Q2 — modularidade (backend) | Q0 | Como no plano anterior **+ `DefinicaoPermissao`/descrições, `PERMISSAO_DESCRICAO_INVALIDA`, `permissionDetails`, registro de uso no grupo de módulos, CHECK com hífen por migration regenerada**. |
 | Q3 — SC-004 | Q2 | Módulo sintético (com descrição de permissão), variantes, verificação de referências/imagem. |
@@ -522,8 +522,8 @@ são lidas de duas linhas da entrada padrão, sem eco (G32; operations §5).
 |---|---|---|
 | Registro de uso com limitação de 1 escrita/min e repetição de revogações (L2.1) | Renovar a inatividade sem gravar a cada requisição nem quebrar revogações (FR-006) | Gravar sempre: dobra escritas e gera conflitos de `Versao` entre requisições paralelas e com revogações; sliding do handler: não respeita teto nem "negada não renova" |
 | Regenerar a migration inicial (L2.1 e L3) | Clarificação de 2026-11-06: esquema por uma migration inicial única, sem dados publicados | Migration incremental: cria caminho de upgrade e backfill para estado inexistente |
-| Dois projetos novos (`Platform.Modulos`, `App.Composicao`) (L3) | Composição única compartilhada pelos dois hosts (FR-017/019) | Lista em cada host: divergência silenciosa entre API e operador |
-| Imagem `operations` em base `aspnet` (L3) | `Platform.Modulos` referencia o framework ASP.NET Core | Separar declaração e HTTP com duas listas: mais projetos e dois pontos de edição |
+| Dois projetos novos (`Platform.Modules`, `App.Composition`) (L3) | Composição única compartilhada pelos dois hosts (FR-017/019) | Lista em cada host: divergência silenciosa entre API e operador |
+| Imagem `operations` em base `aspnet` (L3) | `Platform.Modules` referencia o framework ASP.NET Core | Separar declaração e HTTP com duas listas: mais projetos e dois pontos de edição |
 | Árvore protegida mantida montada sob `hidden` + `inert` (L3) | Preservar todo o estado da aba sem serializar nem gravar no navegador (FR-004) | Desmontar e guardar store global: perde estado local; biblioteca de estado: não resolve estado local e adiciona dependência |
 
 O item "marcador em `sessionStorage`" do plano anterior foi **removido** (D36).

@@ -2,7 +2,7 @@ namespace Platform.Operations;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Platform.Application.Access.Operacoes;
+using Platform.Application.Access.Operations;
 using Platform.Domain.Access;
 
 /// <summary>

@@ -1,10 +1,10 @@
 namespace App.Api.Access;
 
 using System.Diagnostics;
-using Platform.Application.Auditoria;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Identificadores;
-using Platform.Domain.Tempo;
+using Platform.Application.Auditing;
+using Platform.Domain.Auditing;
+using Platform.Domain.Identifiers;
+using Platform.Domain.Time;
 
 /// <summary>
 /// Contexto confiável da requisição (scoped): <see cref="InstanteOperacao"/> lido uma vez do

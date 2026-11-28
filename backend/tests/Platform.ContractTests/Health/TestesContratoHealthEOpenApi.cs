@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.Application.Access;
 using Platform.Application.Tenancy;
-using Platform.ContractTests.Suporte;
-using Platform.Domain.Resultados;
+using Platform.ContractTests.Support;
+using Platform.Domain.Results;
 using Platform.Domain.Tenancy;
 using Xunit;
 

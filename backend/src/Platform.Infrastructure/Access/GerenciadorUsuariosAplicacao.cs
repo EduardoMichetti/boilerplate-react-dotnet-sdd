@@ -3,7 +3,7 @@ namespace Platform.Infrastructure.Access;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Platform.Domain.Tempo;
+using Platform.Domain.Time;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
 /// <summary>

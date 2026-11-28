@@ -1,7 +1,7 @@
 namespace Platform.Operations;
 
 using System.Text;
-using Platform.Application.Access.Operacoes.Portas;
+using Platform.Application.Access.Operations.Ports;
 
 /// <summary>
 /// Provedor de leitura de senha via console interativo sem eco de caracteres (FR-033).

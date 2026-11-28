@@ -3,7 +3,7 @@ namespace Platform.Infrastructure.Persistence.DesignTime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Platform.Domain.Tenancy;
-using Platform.Infrastructure.Persistence.Auditoria;
+using Platform.Infrastructure.Persistence.Auditing;
 using Platform.Infrastructure.Persistence.TenantAccess;
 
 /// <summary>

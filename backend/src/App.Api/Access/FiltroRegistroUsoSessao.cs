@@ -1,6 +1,6 @@
 namespace App.Api.Access;
 
-using Platform.Application.Access.CasosUso;
+using Platform.Application.Access.UseCases;
 
 /// <summary>
 /// G31/D33: último filtro antes do handler das operações protegidas. A requisição que chega aqui

@@ -3,7 +3,7 @@ namespace App.Api.Access;
 using System.Security.Claims;
 using App.Api.Diagnostics;
 using Platform.Application.Access;
-using Platform.Application.Access.Portas;
+using Platform.Application.Access.Ports;
 
 /// <summary>
 /// G31: exige a concessão <paramref name="codigoPermissao"/> vigente no banco nesta chamada (lida por

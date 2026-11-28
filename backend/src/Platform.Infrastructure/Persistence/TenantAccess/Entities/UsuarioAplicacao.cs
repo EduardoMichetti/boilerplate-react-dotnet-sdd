@@ -1,7 +1,7 @@
 namespace Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
 using Microsoft.AspNetCore.Identity;
-using Platform.Domain.Auditoria;
+using Platform.Domain.Auditing;
 
 /// <summary>
 /// Conta local da aplicação, exclusiva desta instalação. Mantém <see cref="IdentityUser{TKey}"/>

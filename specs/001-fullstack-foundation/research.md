@@ -1213,15 +1213,15 @@ depende de HTTPS publicado (L4).
 
 ### D27 — Composição de módulos em compilação e catálogo efetivo
 
-**Decision**: projeto `Platform.Modulos` (abstração `IModulo`, `DeclaracaoModulo`,
+**Decision**: projeto `Platform.Modules` (abstração `IModulo`, `DeclaracaoModulo`,
 `ContratoModulo`, `DependenciaContrato`, `ValidadorComposicaoModulos`,
 `CatalogoPermissoesEfetivo : ICatalogoPermissoes`, `ExcecaoComposicaoModulos`,
-contrato `foundation.autorizacao` v1) e projeto `App.Composicao` com a lista única de
+contrato `foundation.autorizacao` v1) e projeto `App.Composition` com a lista única de
 módulos (vazia na base). `App.Api` e `Platform.Operations` registram os módulos por
-`App.Composicao`; a validação roda após o `Build()` e falha a inicialização. Cada módulo
-= `<Modulo>.Contratos` (declaração estática e contratos) + `<Modulo>` (implementação).
+`App.Composition`; a validação roda após o `Build()` e falha a inicialização. Cada módulo
+= `<Modulo>.Contracts` (declaração estática e contratos) + `<Modulo>` (implementação).
 Endpoints em `/api/v1/modules/{idModulo}/…`, fora da descrição OpenAPI. Imagem
-`operations` passa à base `aspnet:10.0.12` porque `Platform.Modulos` referencia o
+`operations` passa à base `aspnet:10.0.12` porque `Platform.Modules` referencia o
 framework ASP.NET Core; o host continua sem Kestrel (teste de arquitetura).
 
 **Rationale**: uma única lista garante o mesmo catálogo de permissões na API e no
@@ -1263,7 +1263,7 @@ apagar concessões ao omitir módulo (vedado pela spec).
 `/openapi/v1.json` servido nas variantes sem/com módulo (igualdade após normalização).
 Contratos de módulo ficam em `contracts/openapi.json` dentro da pasta do módulo.
 Módulo sintético em `backend/tests/Modules/Teste.ModuloSintetico` e
-`Teste.ModuloSintetico.Contratos`: id `teste-sintetico`, permissão
+`Teste.ModuloSintetico.Contracts`: id `teste-sintetico`, permissão
 `teste-sintetico.eco.ler`, dependência de `foundation.autorizacao` v1, operação
 `GET /api/v1/modules/teste-sintetico/eco`. Registrado somente pela fábrica de testes.
 “Solução e imagem distribuídas” = projetos de `backend/src/**`, saída de
@@ -1486,7 +1486,7 @@ em 2026-11-26 (G37), e clarificação de 2026-11-26 da [spec](spec.md).
   ao do backend, dependências, rotas carregadas sob demanda, itens de menu com a permissão
   de cada um), `publico.ts` como única porta para outros módulos e internos
   (`rotas.tsx`, `screens/`, `components/`, `api/`; pastas em inglês, Constituição IX); lista única em
-  `frontend/src/app/composicao.ts`, espelho da `App.Composicao`; um chunk por módulo
+  `frontend/src/app/composicao.ts`, espelho da `App.Composition`; um chunk por módulo
   (`import()`), fora do orçamento inicial; importação entre módulos só de `@modules/<id>`
   e só com dependência declarada (lint `no-restricted-imports` + teste de importações ×
   dependências, ciclos e ids duplicados); teste de coerência das listas backend ×

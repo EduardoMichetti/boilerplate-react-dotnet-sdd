@@ -1,6 +1,6 @@
 namespace Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
-using Platform.Domain.Tempo;
+using Platform.Domain.Time;
 
 /// <summary>
 /// Entidade de registro único (singleton) gravada na base para comprovar e proteger a identidade da instalação e do tenant.

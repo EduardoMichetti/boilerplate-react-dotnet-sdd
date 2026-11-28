@@ -1,7 +1,7 @@
 namespace Platform.Operations;
 
 using Microsoft.Extensions.DependencyInjection;
-using Platform.Application.Auditoria;
+using Platform.Application.Auditing;
 using Platform.Infrastructure;
 
 /// <summary>

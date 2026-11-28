@@ -15,6 +15,7 @@
     "tipos": "tsc --noEmit",
     "testar": "vitest run",
     "orcamento": "node scripts/verificar-orcamento.mjs",
+    "verificar:pastas": "node scripts/verificar-nomes-pastas.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {

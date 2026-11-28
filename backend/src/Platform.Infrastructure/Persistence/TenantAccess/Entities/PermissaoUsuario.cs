@@ -1,7 +1,7 @@
 namespace Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
 using Platform.Domain.Access;
-using Platform.Domain.Auditoria;
+using Platform.Domain.Auditing;
 
 /// <summary>
 /// Concessão imutável de uma permissão do catálogo a uma conta local. Só INSERT/DELETE:

@@ -3,9 +3,9 @@ namespace Platform.Infrastructure.Persistence.DesignTime;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Platform.Domain.Identificadores;
-using Platform.Domain.Tempo;
+using Platform.Domain.Identifiers;
 using Platform.Domain.Tenancy;
+using Platform.Domain.Time;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
