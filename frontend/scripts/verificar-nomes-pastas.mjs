@@ -12,49 +12,60 @@ const RAIZES_VERIFICADAS = ['src', 'e2e', 'scripts'];
 const PASTAS_IGNORADAS = new Set(['node_modules', 'dist']);
 const PASTA_MODULOS = join('src', 'modules');
 
-const NOMES_PERMITIDOS = new Set(['modules']);
+const NOMES_PERMITIDOS = new Set([
+    'api',
+    'app',
+    'components',
+    'icons',
+    'modules',
+    'screens',
+    'session',
+    'shell',
+    'styles',
+    'update',
+]);
 
 /** @param {string} diretorio @param {string[]} violacoes */
 function verificar(diretorio, violacoes) {
-  const filhosNomeadosPeloModulo = relative(RAIZ_FRONTEND, diretorio) === PASTA_MODULOS;
-  const entradas = readdirSync(diretorio, { withFileTypes: true })
-    .filter((entrada) => entrada.isDirectory())
-    .map((entrada) => entrada.name)
-    .sort();
+    const filhosNomeadosPeloModulo = relative(RAIZ_FRONTEND, diretorio) === PASTA_MODULOS;
+    const entradas = readdirSync(diretorio, { withFileTypes: true })
+        .filter((entrada) => entrada.isDirectory())
+        .map((entrada) => entrada.name)
+        .sort();
 
-  for (const nome of entradas) {
-    if (PASTAS_IGNORADAS.has(nome)) {
-      continue;
+    for (const nome of entradas) {
+        if (PASTAS_IGNORADAS.has(nome)) {
+            continue;
+        }
+
+        const caminho = join(diretorio, nome);
+        if (!filhosNomeadosPeloModulo && !NOMES_PERMITIDOS.has(nome)) {
+            violacoes.push(relative(RAIZ_FRONTEND, caminho).split(sep).join('/'));
+        }
+
+        verificar(caminho, violacoes);
     }
-
-    const caminho = join(diretorio, nome);
-    if (!filhosNomeadosPeloModulo && !NOMES_PERMITIDOS.has(nome)) {
-      violacoes.push(relative(RAIZ_FRONTEND, caminho).split(sep).join('/'));
-    }
-
-    verificar(caminho, violacoes);
-  }
 }
 
 /** @type {string[]} */
 const violacoes = [];
 for (const raiz of RAIZES_VERIFICADAS) {
-  const caminho = join(RAIZ_FRONTEND, raiz);
-  if (existsSync(caminho)) {
-    verificar(caminho, violacoes);
-  }
+    const caminho = join(RAIZ_FRONTEND, raiz);
+    if (existsSync(caminho)) {
+        verificar(caminho, violacoes);
+    }
 }
 
 if (violacoes.length > 0) {
-  console.error(
-    'Pastas fora da lista fechada de nomes em inglês (Constituição IX, G40/T226); renomeie ou, ' +
-      'se o nome em inglês for novo, acrescente-o a NOMES_PERMITIDOS em ' +
-      'scripts/verificar-nomes-pastas.mjs na revisão:',
-  );
-  for (const violacao of violacoes) {
-    console.error(`  ${violacao}`);
-  }
-  process.exit(1);
+    console.error(
+        'Pastas fora da lista fechada de nomes em inglês (Constituição IX, G40/T226); renomeie ou, ' +
+            'se o nome em inglês for novo, acrescente-o a NOMES_PERMITIDOS em ' +
+            'scripts/verificar-nomes-pastas.mjs na revisão:',
+    );
+    for (const violacao of violacoes) {
+        console.error(`  ${violacao}`);
+    }
+    process.exit(1);
 }
 
 console.log('verificar:pastas: todas as pastas de src/, e2e/ e scripts/ estão na lista fechada.');

@@ -1,0 +1,3 @@
+# ADR 0006 §5 (T223): conveniência, não controle — o CI continua bloqueante e `--no-verify` pula o hook.
+# Ferramentas chamadas pelo node: funciona no Windows com o node_modules instalado no container Linux.
+cd frontend && node node_modules/lint-staged/bin/lint-staged.js

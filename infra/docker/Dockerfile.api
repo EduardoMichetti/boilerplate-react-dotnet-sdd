@@ -7,6 +7,8 @@ WORKDIR /interface
 ENV HUSKY=0
 
 COPY ["frontend/package.json", "frontend/package-lock.json", "frontend/.npmrc", "./"]
+# Script do `prepare` (T223): com HUSKY=0 ele só avisa e sai, sem instalar hooks.
+COPY ["frontend/scripts/instalar-hooks.mjs", "./scripts/"]
 RUN npm ci
 
 # Fontes do build (o buildId é o hash de conteúdo de src/**, index.html, lockfile e config do Vite).
