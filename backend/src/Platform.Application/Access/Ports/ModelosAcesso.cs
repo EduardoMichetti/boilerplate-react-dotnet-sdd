@@ -113,8 +113,16 @@ public sealed record IdentidadeAtual(
 /// <param name="Usuario">Identidade corrente.</param>
 /// <param name="IdTenant">Tenant da instalação.</param>
 /// <param name="NomeExibicaoTenant">Nome de apresentação da instalação.</param>
-/// <param name="Permissoes">Concessões vigentes lidas agora no banco.</param>
-public sealed record ContextoAcesso(IdentidadeAtual Usuario, Guid IdTenant, string NomeExibicaoTenant, IReadOnlyList<string> Permissoes);
+/// <param name="Permissoes">Concessões vigentes lidas agora no banco e presentes no catálogo efetivo, ordenadas por código.</param>
+/// <param name="Modulos">Módulos compostos com seus contratos, ordenados por id (lista vazia sem módulos).</param>
+/// <param name="DetalhesPermissoes">Mesma lista de <paramref name="Permissoes"/>, com a descrição pt-BR declarada (D34).</param>
+public sealed record ContextoAcesso(
+    IdentidadeAtual Usuario,
+    Guid IdTenant,
+    string NomeExibicaoTenant,
+    IReadOnlyList<string> Permissoes,
+    IReadOnlyList<ModuloComposto> Modulos,
+    IReadOnlyList<Platform.Domain.Access.DefinicaoPermissao> DetalhesPermissoes);
 
 /// <summary>
 /// Leitura da conta e das concessões vigentes, sem cache.

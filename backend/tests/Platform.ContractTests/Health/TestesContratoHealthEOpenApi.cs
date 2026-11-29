@@ -22,7 +22,7 @@ using Xunit;
 /// </summary>
 public sealed class TestesContratoHealthEOpenApi
 {
-    private const string VersaoContratoVigente = "2.2.0";
+    private const string VersaoContratoVigente = "2.3.0";
 
     private static readonly string[] OperacoesContrato =
     [
@@ -196,6 +196,34 @@ public sealed class TestesContratoHealthEOpenApi
         Assert.Equal(
             "^(sem-interface|[0-9a-f]{32})$",
             esquema.GetProperty("properties").GetProperty("buildId").GetProperty("pattern").GetString());
+    }
+
+    [Fact]
+    public async Task OpenApi_230_TenantContextDeclaraModulesEPermissionDetailsObrigatorios()
+    {
+        await using FabricaApiContrato aplicacao = new();
+        using HttpClient cliente = aplicacao.CriarCliente();
+        using HttpResponseMessage resposta = await cliente.GetAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+        using JsonDocument servido = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using JsonDocument contrato = JsonDocument.Parse(await File.ReadAllTextAsync(CaminhoContrato(), TestContext.Current.CancellationToken));
+
+        foreach (string campo in new[] { "modules", "permissionDetails", "permissions" })
+        {
+            AssegurarPropriedade(servido.RootElement, "/api/v1/context", "get", "200", campo);
+        }
+
+        JsonElement schemas = contrato.RootElement.GetProperty("components").GetProperty("schemas");
+        string[] obrigatorios = schemas.GetProperty("TenantContext").GetProperty("required").EnumerateArray().Select(r => r.GetString()!).ToArray();
+        Assert.Contains("modules", obrigatorios);
+        Assert.Contains("permissionDetails", obrigatorios);
+        JsonElement detalhe = schemas.GetProperty("PermissionDetail");
+        Assert.Equal(["code", "description"], detalhe.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+        Assert.Equal(200, detalhe.GetProperty("properties").GetProperty("description").GetProperty("maxLength").GetInt32());
+        Assert.Equal(
+            Platform.Domain.Access.CodigosPermissao.PadraoFormato,
+            detalhe.GetProperty("properties").GetProperty("code").GetProperty("pattern").GetString());
+        JsonElement modulo = schemas.GetProperty("ComposedModule");
+        Assert.Equal(["id", "contracts"], modulo.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
     }
 
     [Fact]

@@ -120,15 +120,28 @@ public sealed class TestesModeloAcessoUsuario
     [Theory]
     [InlineData("")]
     [InlineData(" ")]
-    [InlineData("fundacao.contexto.ler")]
     [InlineData("Foundation.Context.Read")]
-    public void PermissaoUsuarioRejeitaCodigoVazioForaDoFormatoOuDesconhecido(string codigo)
+    [InlineData("modulo.permissao-invalida")]
+    public void PermissaoUsuarioRejeitaCodigoVazioOuForaDoFormato(string codigo)
     {
         PermissaoUsuario permissao = CriarPermissao();
         permissao.CodigoPermissao = codigo;
 
         ArgumentException excecao = Assert.Throws<ArgumentException>(() => permissao.Validar());
         Assert.Equal("CodigoPermissao", excecao.ParamName);
+    }
+
+    [Theory]
+    [InlineData("fundacao.contexto.ler")]
+    [InlineData("outro-modulo.x.ler")]
+    public void PermissaoUsuarioAceitaCodigoDeFormatoValidoForaDoCatalogoDaFundacao(string codigo)
+    {
+        // T192/T193: o catálogo efetivo é conferido por quem concede; a concessão de um módulo
+        // omitido continua legível e revogável (inerte).
+        PermissaoUsuario permissao = CriarPermissao();
+        permissao.CodigoPermissao = codigo;
+
+        permissao.Validar();
     }
 
     [Fact]

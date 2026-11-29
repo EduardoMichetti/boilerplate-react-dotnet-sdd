@@ -74,6 +74,12 @@ servicosColecao.AdicionarServicosHostOperacoes();
 
 ServiceProvider provedor = servicosColecao.BuildServiceProvider();
 
+// Composição de módulos validada antes de qualquer conexão (D27, operations §9).
+if (ServicosHostOperacoes.ValidarComposicaoModulos(provedor, Console.Error) != 0)
+{
+    return 1;
+}
+
 // Validação antecipada das opções antes de conectar
 try
 {

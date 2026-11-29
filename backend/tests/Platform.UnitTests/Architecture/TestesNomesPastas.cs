@@ -43,6 +43,7 @@ public sealed class TestesNomesPastas
         "Access",
         "Architecture",
         "Auditing",
+        "Authorization",
         "Common",
         "Configuration",
         "Configurations",

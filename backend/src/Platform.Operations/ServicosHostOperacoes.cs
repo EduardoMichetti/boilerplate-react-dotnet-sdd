@@ -1,8 +1,10 @@
 namespace Platform.Operations;
 
+using App.Composition;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.Application.Auditing;
 using Platform.Infrastructure;
+using Platform.Modules;
 
 /// <summary>
 /// Composição de serviços do host operacional, compartilhada pelo <c>Program.cs</c> e pelos
@@ -29,6 +31,32 @@ public static class ServicosHostOperacoes
         servicos.AdicionarInfraestruturaAcesso();
         servicos.AdicionarCasosUsoOperacoes();
 
+        // Mesma lista única de módulos da API (D27): o catálogo efetivo decide o que pode ser concedido.
+        servicos.AdicionarComposicaoModulos();
+
         return servicos;
+    }
+
+    /// <summary>
+    /// Valida a composição de módulos antes de conectar ao banco (operations §9). Falha escreve só o
+    /// código e os ids declarados em <paramref name="saidaErro"/> e devolve exit code não zero.
+    /// </summary>
+    /// <param name="provedor">Provedor com a composição do host.</param>
+    /// <param name="saidaErro">Saída de erro do processo.</param>
+    /// <returns>0 quando válida; 1 quando inválida.</returns>
+    public static int ValidarComposicaoModulos(IServiceProvider provedor, TextWriter saidaErro)
+    {
+        ArgumentNullException.ThrowIfNull(provedor);
+        ArgumentNullException.ThrowIfNull(saidaErro);
+        try
+        {
+            _ = provedor.ValidarComposicaoModulos();
+            return 0;
+        }
+        catch (ExcecaoComposicaoModulos ex)
+        {
+            saidaErro.WriteLine($"[COMPOSICAO_INVALIDA] {ex.Message}");
+            return 1;
+        }
     }
 }

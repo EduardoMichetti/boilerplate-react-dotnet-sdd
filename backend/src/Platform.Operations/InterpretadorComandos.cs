@@ -130,9 +130,11 @@ public static class InterpretadorComandos
                     ValidarApenasParametrosPermitidos(parametros, ["--id-tenant", "--id-ambiente", "--id-usuario", "--codigo"]);
                     Guid idUsuario = ObterGuidObrigatorio(parametros, "--id-usuario");
                     string codigo = ObterStringObrigatoria(parametros, "--codigo");
-                    if (!CodigosPermissao.EhConhecido(codigo))
+                    // Só o formato aqui: conceder exige o catálogo efetivo (PERMISSAO_DESCONHECIDA auditado) e
+                    // revogar aceita código inerte existente na conta (operations §9).
+                    if (!CodigosPermissao.FormatoValido(codigo))
                     {
-                        throw new ArgumentException($"O código de permissão '{codigo}' não pertence ao catálogo conhecido.");
+                        throw new ArgumentException($"O código de permissão '{codigo}' está fora do formato do catálogo.");
                     }
 
                     return new RequisicaoComando(tipo, idTenant, idAmbiente, IdUsuario: idUsuario, CodigoPermissao: codigo);
