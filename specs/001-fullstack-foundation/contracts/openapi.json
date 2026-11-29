@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "boilerplate-react-dotnet-sdd - L2 Tenant Access API",
-    "version": "2.2.0",
-    "description": "Contrato L2/I2 implementado (Parada L2-2, 2026-11-08), revisado na L2.1 (2.1.0, 2026-11-24, aditivo) e na L3 (2.2.0, 2026-11-28, aditivo: GET /api/v1/tenant anônima com a identidade pública da instalação e o buildId da interface) e servido em /openapi/v1.json. Rotas REST de recurso (G15, 2026-11-08): POST /api/v1/sessions (login, 201), DELETE /api/v1/sessions/current (logout, 204), GET /api/v1/antiforgery-token. Contas, permissões, sessões revogáveis e auditoria operacional ficam no banco da própria instalação. As cinco operações de acesso exigem X-Tenant-Id; header nunca seleciona conexão. Cookie de produção __Host-bps-session; somente Development HTTP localhost usa bps-session. Expiração por inatividade (padrão 30 min, 5–240) ou teto absoluto (padrão 600 min, 30–720), o que ocorrer primeiro, ambos fixados na emissão; o uso renova só a inatividade, CSRF explícito e concessões atuais. P0 do plano exige credenciais runtime/operador/owner distintas, key ring privado persistente e transporte apropriado antes de habilitar login. Sem cadastro público, painel, frontend ou listagem global de tenants."
+    "version": "2.3.0",
+    "description": "Contrato L2/I2 implementado (Parada L2-2, 2026-11-08), revisado na L2.1 (2.1.0, 2026-11-24, aditivo) e na L3 (2.2.0, 2026-11-28, aditivo: GET /api/v1/tenant anônima com a identidade pública da instalação e o buildId da interface; 2.3.0, 2026-11-28, aditivo: modules e permissionDetails em TenantContext) e servido em /openapi/v1.json. Rotas REST de recurso (G15, 2026-11-08): POST /api/v1/sessions (login, 201), DELETE /api/v1/sessions/current (logout, 204), GET /api/v1/antiforgery-token. Contas, permissões, sessões revogáveis e auditoria operacional ficam no banco da própria instalação. As cinco operações de acesso exigem X-Tenant-Id; header nunca seleciona conexão. Cookie de produção __Host-bps-session; somente Development HTTP localhost usa bps-session. Expiração por inatividade (padrão 30 min, 5–240) ou teto absoluto (padrão 600 min, 30–720), o que ocorrer primeiro, ambos fixados na emissão; o uso renova só a inatividade, CSRF explícito e concessões atuais. P0 do plano exige credenciais runtime/operador/owner distintas, key ring privado persistente e transporte apropriado antes de habilitar login. Sem cadastro público, painel, frontend ou listagem global de tenants."
   },
   "x-increment": "I2",
   "servers": [
@@ -579,7 +579,9 @@
           "user",
           "tenant",
           "permissions",
-          "applicationVersion"
+          "applicationVersion",
+          "modules",
+          "permissionDetails"
         ],
         "properties": {
           "user": {
@@ -596,12 +598,84 @@
               "minLength": 1,
               "maxLength": 128
             },
-            "description": "Concessões vigentes no tenant; nenhuma concessão de outro tenant ou secret."
+            "description": "Concessões vigentes no tenant e presentes no catálogo efetivo (fundação + módulos compostos), ordenadas por código; concessão inerte é omitida. Nenhuma concessão de outro tenant ou secret."
           },
           "applicationVersion": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "modules": {
+            "type": "array",
+            "description": "Módulos compostos no produto, ordenados por id; sempre presente (lista vazia sem módulos). Adicionado na 2.3.0.",
+            "items": {
+              "$ref": "#/components/schemas/ComposedModule"
+            }
+          },
+          "permissionDetails": {
+            "type": "array",
+            "description": "Mesma lista de permissions, ordenada por code, com a descrição pt-BR declarada em código (D34); sempre presente. A interface usa somente este campo para exibir permissões. Adicionado na 2.3.0.",
+            "items": {
+              "$ref": "#/components/schemas/PermissionDetail"
+            }
+          }
+        }
+      },
+      "ComposedModule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "contracts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$"
+          },
+          "contracts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "majorVersion"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 128
+                },
+                "majorVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "PermissionDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "description"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9]*)+$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Descrição pt-BR, sem espaços nas pontas nem caracteres de controle."
           }
         }
       },

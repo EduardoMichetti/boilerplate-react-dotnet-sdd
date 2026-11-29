@@ -160,7 +160,7 @@ public partial class EsquemaInicialAcessoTenant : Migration
                 table.PrimaryKey("pk_permissoes_usuario", x => new { x.FkIdUsuario, x.CodigoPermissao });
                 table.CheckConstraint("ck_permissoes_usuario_auditoria_alteracao", "(\"AlteradoEm\" IS NULL AND \"TipoAutorAlteracao\" IS NULL AND \"AutorAlteracao\" IS NULL AND \"IdOperacaoAlteracao\" IS NULL) OR (\"AlteradoEm\" IS NOT NULL AND \"TipoAutorAlteracao\" IS NOT NULL AND \"IdOperacaoAlteracao\" IS NOT NULL AND (\"TipoAutorAlteracao\" = 'Anonimo') = (\"AutorAlteracao\" IS NULL))");
                 table.CheckConstraint("ck_permissoes_usuario_auditoria_criacao", "(\"TipoAutorCriacao\" = 'Anonimo') = (\"AutorCriacao\" IS NULL)");
-                table.CheckConstraint("ck_permissoes_usuario_codigo_permissao", "\"CodigoPermissao\" ~ '^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*)+$' AND char_length(\"CodigoPermissao\") <= 128");
+                table.CheckConstraint("ck_permissoes_usuario_codigo_permissao", "\"CodigoPermissao\" ~ '^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9]*)+$' AND char_length(\"CodigoPermissao\") <= 128");
                 table.CheckConstraint("ck_permissoes_usuario_imutavel", "\"AlteradoEm\" IS NULL AND \"TipoAutorAlteracao\" IS NULL AND \"AutorAlteracao\" IS NULL AND \"IdOperacaoAlteracao\" IS NULL");
                 table.CheckConstraint("ck_permissoes_usuario_tipo_autor_alteracao", "\"TipoAutorAlteracao\" IS NULL OR \"TipoAutorAlteracao\" IN ('Operador', 'Usuario', 'Sistema', 'Anonimo')");
                 table.CheckConstraint("ck_permissoes_usuario_tipo_autor_criacao", "\"TipoAutorCriacao\" IN ('Operador', 'Usuario', 'Sistema', 'Anonimo')");

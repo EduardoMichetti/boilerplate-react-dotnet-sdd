@@ -79,6 +79,40 @@ public static class ContasSinteticas
     }
 
     /// <summary>
+    /// Grava uma concessão diretamente pelo operador da fixture, sem passar pelo catálogo efetivo
+    /// (ex.: concessão inerte de um módulo omitido da composição, T186).
+    /// </summary>
+    /// <param name="instalacao">Instalação.</param>
+    /// <param name="relogio">Relógio.</param>
+    /// <param name="idUsuario">Conta.</param>
+    /// <param name="codigo">Código de formato válido.</param>
+    /// <returns>Tarefa.</returns>
+    public static async Task ConcederPermissaoDiretaAsync(InstalacaoTestePostgres instalacao, TimeProvider relogio, Guid idUsuario, string codigo)
+    {
+        await using AcessoTenantDbContext contexto = BancoTeste.CriarContexto(
+            instalacao.StringConexaoOperadorUm,
+            ContextoOperacaoTeste.Criar(relogio, TipoAutor.Operador, instalacao.LoginOperadorUm));
+        contexto.Permissoes.Add(new PermissaoUsuario { FkIdUsuario = idUsuario, CodigoPermissao = codigo });
+        await contexto.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Códigos concedidos à conta, lidos pelo owner.
+    /// </summary>
+    /// <param name="instalacao">Instalação.</param>
+    /// <param name="idUsuario">Conta.</param>
+    /// <returns>Códigos.</returns>
+    public static async Task<List<string>> PermissoesAsync(InstalacaoTestePostgres instalacao, Guid idUsuario)
+    {
+        await using AcessoTenantDbContext contexto = BancoTeste.CriarContexto(instalacao.StringConexaoProprietario);
+        return await contexto.Permissoes.AsNoTracking()
+            .Where(p => p.FkIdUsuario == idUsuario)
+            .Select(p => p.CodigoPermissao)
+            .OrderBy(c => c)
+            .ToListAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Retira <c>foundation.context.read</c> (DELETE rastreado pelo operador).
     /// </summary>
     /// <param name="instalacao">Instalação.</param>

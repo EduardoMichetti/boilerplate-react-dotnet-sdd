@@ -3,9 +3,11 @@ using App.Api.Access;
 using App.Api.Diagnostics;
 using App.Api.Health;
 using App.Api.Interface;
+using App.Api.Modules;
 using App.Api.OpenApi;
 using App.Api.Tenancy;
 using App.Api.Testing;
+using App.Composition;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Platform.Application.Auditing;
@@ -47,6 +49,9 @@ construtor.Services.AdicionarInfraestruturaAcesso();
 construtor.Services.AdicionarAutenticacaoSessao(construtor.Configuration);
 construtor.Services.AdicionarCasosUsoAcesso();
 construtor.Services.AdicionarIdentidadePublicaTenant();
+
+// Lista única de módulos (App.Composition), catálogo efetivo e validação ao iniciar o host (D27).
+construtor.Services.AdicionarComposicaoModulos();
 construtor.Services.AdicionarLimiteLogin();
 construtor.Services.AdicionarInterface();
 
@@ -92,6 +97,7 @@ RouteGroupBuilder grupoV1 = aplicacao.MapGroup("/api/v1")
 
 grupoV1.MapearEndpointsAcesso();
 grupoV1.MapearEndpointsTenant();
+grupoV1.MapearEndpointsModulos();
 
 foreach (IConfiguradorRotasTeste configurador in aplicacao.Services.GetServices<IConfiguradorRotasTeste>())
 {

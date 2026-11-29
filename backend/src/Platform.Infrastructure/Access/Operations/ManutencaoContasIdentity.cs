@@ -195,7 +195,7 @@ public sealed class ManutencaoContasIdentity(
         string codigoPermissao,
         CancellationToken tokenCancelamento = default)
     {
-        if (!CodigosPermissao.EhConhecido(codigoPermissao))
+        if (!CodigosPermissao.FormatoValido(codigoPermissao))
         {
             return ResultadoAcaoConta.PermissaoDesconhecida(codigoPermissao);
         }
@@ -238,7 +238,7 @@ public sealed class ManutencaoContasIdentity(
         string codigoPermissao,
         CancellationToken tokenCancelamento = default)
     {
-        if (!CodigosPermissao.EhConhecido(codigoPermissao))
+        if (!CodigosPermissao.FormatoValido(codigoPermissao))
         {
             return ResultadoAcaoConta.PermissaoDesconhecida(codigoPermissao);
         }

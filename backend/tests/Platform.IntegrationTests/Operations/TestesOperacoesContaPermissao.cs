@@ -419,6 +419,55 @@ public sealed class TestesOperacoesContaPermissao(FixtureInstalacaoPostgres fixt
         }
     }
 
+    [Fact]
+    public async Task ConcederPermissao_ForaDoCatalogoEfetivo_FalhaPermissaoDesconhecidaAuditadaSemConcessao()
+    {
+        // T187 (operations §9): formato válido, mas nenhum módulo "outromodulo" na composição.
+        const string Codigo = "outro-modulo.x.ler";
+        CancellationToken cancelamento = TestContext.Current.CancellationToken;
+        InstalacaoTestePostgres tenant = fixture.TenantA;
+        (Guid idUsuario, _) = await CriarUsuarioESessaoAsync(tenant, cancelamento);
+
+        await using EscopoOperacoesTeste escopo = EscopoOperacoesTeste.Criar(
+            tenant, tenant.StringConexaoOperadorUm, tenant.LoginOperadorUm, _relogio);
+        ResultadoOperacao resultado = await escopo.Servicos.GetRequiredService<CasoUsoConcederPermissao>()
+            .ExecutarAsync(tenant.IdTenant, tenant.IdAmbiente, idUsuario, Codigo, cancelamento);
+
+        Assert.False(resultado.Sucesso);
+        Assert.Equal("PERMISSAO_DESCONHECIDA", resultado.Codigo);
+        await using AcessoTenantDbContext contextoOwner = BancoTeste.CriarContexto(tenant.StringConexaoProprietario);
+        Assert.False(await contextoOwner.Permissoes.AnyAsync(p => p.FkIdUsuario == idUsuario && p.CodigoPermissao == Codigo, cancelamento));
+        RegistroOperacaoAcesso registro = await contextoOwner.OperacoesAcesso.AsNoTracking()
+            .SingleAsync(r => r.IdUsuarioAlvo == idUsuario && r.CodigoPermissao == Codigo, cancelamento);
+        Assert.Equal(ResultadoOperacaoAcesso.Falha, registro.Resultado);
+        Assert.Equal("PERMISSAO_DESCONHECIDA", registro.CodigoResultado);
+        Assert.Equal(TipoOperacaoAcesso.ConcederPermissao, registro.TipoOperacao);
+    }
+
+    [Fact]
+    public async Task RevogarPermissao_InerteExistenteNaConta_SucessoAuditado()
+    {
+        // T187 (operations §9): revogar aceita formato válido existente na conta, inclusive inerte.
+        const string Codigo = "outro-modulo.x.ler";
+        CancellationToken cancelamento = TestContext.Current.CancellationToken;
+        InstalacaoTestePostgres tenant = fixture.TenantA;
+        (Guid idUsuario, _) = await CriarUsuarioESessaoAsync(tenant, cancelamento);
+        await Http.Support.ContasSinteticas.ConcederPermissaoDiretaAsync(tenant, _relogio, idUsuario, Codigo);
+
+        await using EscopoOperacoesTeste escopo = EscopoOperacoesTeste.Criar(
+            tenant, tenant.StringConexaoOperadorUm, tenant.LoginOperadorUm, _relogio);
+        ResultadoOperacao resultado = await escopo.Servicos.GetRequiredService<CasoUsoRevogarPermissao>()
+            .ExecutarAsync(tenant.IdTenant, tenant.IdAmbiente, idUsuario, Codigo, cancelamento);
+
+        Assert.True(resultado.Sucesso, $"Revogar falhou: {resultado.Codigo} - {resultado.MensagemDiagnostico}");
+        await using AcessoTenantDbContext contextoOwner = BancoTeste.CriarContexto(tenant.StringConexaoProprietario);
+        Assert.False(await contextoOwner.Permissoes.AnyAsync(p => p.FkIdUsuario == idUsuario && p.CodigoPermissao == Codigo, cancelamento));
+        RegistroOperacaoAcesso registro = await contextoOwner.OperacoesAcesso.AsNoTracking()
+            .SingleAsync(r => r.IdUsuarioAlvo == idUsuario && r.CodigoPermissao == Codigo, cancelamento);
+        Assert.Equal(ResultadoOperacaoAcesso.Sucesso, registro.Resultado);
+        Assert.Equal(TipoOperacaoAcesso.RevogarPermissao, registro.TipoOperacao);
+    }
+
     private async Task<(Guid IdUsuario, string SecurityStamp)> CriarUsuarioESessaoAsync(InstalacaoTestePostgres tenant, CancellationToken cancelamento)
     {
         string email = $"user_{Guid.NewGuid():N}@tenant.local";

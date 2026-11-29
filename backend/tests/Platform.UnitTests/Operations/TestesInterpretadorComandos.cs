@@ -192,7 +192,7 @@ public sealed class TestesInterpretadorComandos
     }
 
     [Fact]
-    public void CodigoPermissaoDesconhecido_LancaExcecao()
+    public void CodigoPermissaoForaDoFormato_LancaExcecao()
     {
         string[] args =
         [
@@ -200,11 +200,29 @@ public sealed class TestesInterpretadorComandos
             "--id-tenant", TenantValido.ToString(),
             "--id-ambiente", AmbienteValido.ToString(),
             "--id-usuario", UsuarioValido.ToString(),
-            "--codigo", "modulo.permissao.desconhecida"
+            "--codigo", "Modulo.Permissao"
         ];
 
         var ex = Assert.Throws<ArgumentException>(() => InterpretadorComandos.Interpretar(args));
-        Assert.Contains("não pertence ao catálogo conhecido", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("fora do formato", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CodigoPermissaoDeFormatoValidoForaDoCatalogo_EAceitoPeloInterpretador()
+    {
+        // Operations §9: o catálogo efetivo é conferido pelo caso de uso (PERMISSAO_DESCONHECIDA
+        // auditado em conceder); revogar aceita código inerte existente na conta.
+        string[] args =
+        [
+            "permissao", "revogar",
+            "--id-tenant", TenantValido.ToString(),
+            "--id-ambiente", AmbienteValido.ToString(),
+            "--id-usuario", UsuarioValido.ToString(),
+            "--codigo", "outro-modulo.x.ler"
+        ];
+
+        RequisicaoComando comando = InterpretadorComandos.Interpretar(args);
+        Assert.Equal("outro-modulo.x.ler", comando.CodigoPermissao);
     }
 
     [Fact]

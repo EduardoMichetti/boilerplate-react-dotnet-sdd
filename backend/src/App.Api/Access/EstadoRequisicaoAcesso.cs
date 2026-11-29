@@ -4,8 +4,9 @@ using Platform.Application.Access.Ports;
 using Platform.Application.Tenancy;
 
 /// <summary>
-/// Metadado das cinco rotas L2 de <c>/api/v1</c>: somente elas passam por tenant, marcador e
-/// autenticação de sessão. Health, OpenAPI e rotas não mapeadas ficam fora desse fluxo.
+/// Metadado das cinco rotas L2 de <c>/api/v1</c> e, desde a L3 (T191), das rotas de módulo em
+/// <c>/api/v1/modules/*</c>: somente elas passam por tenant, marcador e autenticação de sessão.
+/// <c>/api/v1/tenant</c>, health, OpenAPI, interface e rotas não mapeadas ficam fora desse fluxo.
 /// </summary>
 /// <param name="EhLogin">Indica <c>POST /api/v1/sessions</c> (tenant divergente → 401 genérico).</param>
 public sealed record RotaAcessoL2(bool EhLogin = false);

@@ -43,17 +43,6 @@ public static class ExtensoesFiltrosSessao
         construtor.AddEndpointFilter<TConstrutor, FiltroInstalacaoAtiva>();
 
     /// <summary>
-    /// Exige a permissão vigente no banco (403 <c>TENANT_ACCESS_DENIED</c>).
-    /// </summary>
-    /// <typeparam name="TConstrutor">Endpoint ou grupo.</typeparam>
-    /// <param name="construtor">Construtor.</param>
-    /// <param name="codigoPermissao">Código da permissão exigida.</param>
-    /// <returns>O mesmo construtor.</returns>
-    public static TConstrutor ExigirPermissao<TConstrutor>(this TConstrutor construtor, string codigoPermissao)
-        where TConstrutor : IEndpointConventionBuilder =>
-        construtor.AddEndpointFilter(new FiltroExigirPermissao(codigoPermissao));
-
-    /// <summary>
     /// Registra o uso da sessão imediatamente antes do handler (requisição autenticada aceita, D33).
     /// </summary>
     /// <typeparam name="TConstrutor">Endpoint ou grupo.</typeparam>

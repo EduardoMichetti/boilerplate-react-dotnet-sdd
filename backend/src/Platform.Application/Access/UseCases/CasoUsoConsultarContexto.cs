@@ -9,11 +9,13 @@ using Platform.Domain.Tenancy;
 
 /// <summary>
 /// <c>GET /api/v1/context</c>: estado da instalação (409) antes da autorização; exige
-/// <c>foundation.context.read</c> vigente no banco nesta chamada (403).
+/// <c>foundation.context.read</c> vigente no banco nesta chamada (403). Anuncia os módulos
+/// compostos e as concessões efetivas com a descrição pt-BR (T192, D34); concessão inerte é omitida.
 /// </summary>
 /// <param name="instalacao">Configuração da instalação.</param>
 /// <param name="consulta">Leitura da conta e concessões no banco.</param>
-public sealed class CasoUsoConsultarContexto(IOptions<OpcoesInstalacaoTenant> instalacao, IConsultaContextoAcesso consulta)
+/// <param name="catalogo">Catálogo efetivo da composição.</param>
+public sealed class CasoUsoConsultarContexto(IOptions<OpcoesInstalacaoTenant> instalacao, IConsultaContextoAcesso consulta, ICatalogoPermissoes catalogo)
 {
     /// <summary>
     /// Lê o contexto de acesso corrente.
@@ -36,12 +38,15 @@ public sealed class CasoUsoConsultarContexto(IOptions<OpcoesInstalacaoTenant> in
             return ErrosAcesso.AutenticacaoNecessaria;
         }
 
-        if (!conta.Permissoes.Contains(CodigosPermissao.FundacaoContextoLer, StringComparer.Ordinal))
+        // Defesa em profundidade: a consulta já filtra pelo catálogo efetivo.
+        string[] permissoes = conta.Permissoes.Where(catalogo.Contem).Order(StringComparer.Ordinal).ToArray();
+        if (!permissoes.Contains(CodigosPermissao.FundacaoContextoLer, StringComparer.Ordinal))
         {
             return ErrosAcesso.AcessoTenantNegado;
         }
 
         IdentidadeAtual usuario = new(conta.IdUsuario, config.IdTenant, conta.Email, conta.NomeExibicao, atual.TetoAbsolutoEm, atual.JanelaInatividadeMinutos);
-        return new ContextoAcesso(usuario, config.IdTenant, config.NomeExibicaoTenant!, conta.Permissoes);
+        DefinicaoPermissao[] detalhes = permissoes.Select(c => new DefinicaoPermissao(c, catalogo.ObterDescricao(c)!)).ToArray();
+        return new ContextoAcesso(usuario, config.IdTenant, config.NomeExibicaoTenant!, permissoes, catalogo.Modulos, detalhes);
     }
 }

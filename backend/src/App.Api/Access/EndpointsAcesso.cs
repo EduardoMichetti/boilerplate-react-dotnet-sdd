@@ -11,6 +11,7 @@ using Platform.Application.Access.UseCases;
 using Platform.Application.Configuration;
 using Platform.Domain.Access;
 using Platform.Domain.Results;
+using Platform.Modules;
 
 /// <summary>
 /// As cinco rotas L2 de <c>/api/v1</c> (G15). Ordem G2: limiter (login) → tenant → marcador →
@@ -231,7 +232,11 @@ public static class EndpointsAcesso
             ParaResposta(dados.Usuario),
             new RespostaResumoTenant(dados.IdTenant, dados.NomeExibicaoTenant),
             dados.Permissoes,
-            VersaoAplicacao));
+            VersaoAplicacao,
+            dados.Modulos
+                .Select(m => new RespostaModulo(m.Id, m.Contratos.Select(c => new RespostaContratoModulo(c.Id, c.VersaoMaior)).ToArray()))
+                .ToArray(),
+            dados.DetalhesPermissoes.Select(d => new RespostaDetalhePermissao(d.Codigo, d.Descricao)).ToArray()));
     }
 
     private static RespostaUsuarioAtual ParaResposta(IdentidadeAtual identidade) =>

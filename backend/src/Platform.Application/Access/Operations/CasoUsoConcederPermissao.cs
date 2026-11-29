@@ -1,18 +1,22 @@
 namespace Platform.Application.Access.Operations;
 
 using Platform.Application.Access.Operations.Ports;
+using Platform.Application.Access.Ports;
 using Platform.Application.Auditing;
 using Platform.Domain.Access;
 
 /// <summary>
-/// Caso de uso para concessão restrita de permissão do catálogo (FR-033: <c>permissao conceder</c>).
+/// Caso de uso para concessão restrita de permissão (FR-033: <c>permissao conceder</c>). Aceita só
+/// código do catálogo efetivo (operations §9): fora dele → <c>PERMISSAO_DESCONHECIDA</c> auditado,
+/// sem concessão.
 /// </summary>
 public sealed class CasoUsoConcederPermissao(
     IVerificadorAutorizacaoOperador verificadorAutorizacao,
     IManutencaoContas manutencaoContas,
     IRegistroOperacoesAcesso registroOperacoes,
     IContextoOperacao contextoOperacao,
-    IClassificadorFalhaPersistencia classificadorFalha)
+    IClassificadorFalhaPersistencia classificadorFalha,
+    ICatalogoPermissoes catalogo)
 {
     /// <summary>
     /// Executa a concessão de permissão.
@@ -34,6 +38,15 @@ public sealed class CasoUsoConcederPermissao(
                 idOperacao, idTenant, idAmbiente, idUsuario, autorizacao.LoginOperador,
                 TipoOperacaoAcesso.ConcederPermissao, autorizacao.CodigoNegacao ?? "AUTORIZACAO_NEGADA",
                 agora, autorizacao.MensagemDiagnostico ?? "Operador não autorizado.");
+        }
+
+        if (!catalogo.Contem(codigoPermissao))
+        {
+            ResultadoAcaoConta desconhecida = ResultadoAcaoConta.PermissaoDesconhecida(codigoPermissao);
+            await RegistrarFalhaAsync(idOperacao, idTenant, idAmbiente, idUsuario, autorizacao.LoginOperador, codigoPermissao, desconhecida.Codigo, agora, tokenCancelamento);
+            return ResultadoOperacao.CriarFalha(
+                idOperacao, idTenant, idAmbiente, idUsuario, autorizacao.LoginOperador,
+                TipoOperacaoAcesso.ConcederPermissao, desconhecida.Codigo, agora, desconhecida.Mensagem ?? "Permissão desconhecida.");
         }
 
         await using var transacao = await registroOperacoes.IniciarTransacaoAsync(tokenCancelamento);
