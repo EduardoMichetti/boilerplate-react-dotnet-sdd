@@ -1,6 +1,7 @@
 namespace Platform.Modules;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -60,33 +61,36 @@ public static class ConfiguracaoModulos
     }
 
     /// <summary>
-    /// Mapeia um grupo <c>/{id}</c> por módulo composto sob <paramref name="raiz"/>, aplica a
-    /// configuração comum do host e as rotas do módulo, e exige que toda rota declare uma
-    /// permissão do próprio módulo.
+    /// Mapeia um grupo <c>/{id}</c> por módulo composto sob <paramref name="raiz"/>: configuração
+    /// comum do host → permissão declarada pela rota → conclusão do host → rotas do módulo. Exige,
+    /// na inicialização, que toda rota declare uma permissão do próprio módulo.
     /// </summary>
+    /// <remarks>
+    /// Filtros de grupo rodam antes dos filtros da rota, e convenções <c>Finally</c> não alteram o
+    /// pipeline de filtros já montado. Por isso a permissão é conferida no grupo (a partir do metadado
+    /// <see cref="PermissaoExigida"/>), antes do que <paramref name="concluirGrupo"/> acrescenta.
+    /// </remarks>
     /// <param name="raiz">Grupo raiz dos módulos (ex.: <c>/api/v1/modules</c>).</param>
-    /// <param name="configurarGrupo">Filtros e metadados comuns do host, aplicados antes das rotas.</param>
-    /// <param name="concluirRota">Convenção final de cada rota (ex.: registro de uso, imediatamente antes do handler).</param>
+    /// <param name="configurarGrupo">Filtros e metadados comuns do host, aplicados antes da permissão.</param>
+    /// <param name="concluirGrupo">Filtros do host aplicados depois da permissão e imediatamente antes das rotas (ex.: registro de uso).</param>
     /// <returns>O mesmo grupo raiz.</returns>
     public static RouteGroupBuilder MapearModulos(
         this RouteGroupBuilder raiz,
         Action<RouteGroupBuilder> configurarGrupo,
-        Action<EndpointBuilder> concluirRota)
+        Action<RouteGroupBuilder> concluirGrupo)
     {
         ArgumentNullException.ThrowIfNull(raiz);
         ArgumentNullException.ThrowIfNull(configurarGrupo);
-        ArgumentNullException.ThrowIfNull(concluirRota);
+        ArgumentNullException.ThrowIfNull(concluirGrupo);
         IServiceProvider servicos = ((IEndpointRouteBuilder)raiz).ServiceProvider;
         foreach (IModulo modulo in servicos.GetServices<IModulo>())
         {
             DeclaracaoModulo declaracao = modulo.Declaracao;
             RouteGroupBuilder grupo = raiz.MapGroup($"/{declaracao.IdModulo}");
             configurarGrupo(grupo);
-            ((IEndpointConventionBuilder)grupo).Finally(rota =>
-            {
-                ExigirPermissaoDoModulo(declaracao, rota);
-                concluirRota(rota);
-            });
+            grupo.AddEndpointFilter(new FiltroPermissaoRotaModulo());
+            concluirGrupo(grupo);
+            ((IEndpointConventionBuilder)grupo).Finally(rota => ExigirPermissaoDoModulo(declaracao, rota));
             modulo.MapearRotas(grupo);
         }
 

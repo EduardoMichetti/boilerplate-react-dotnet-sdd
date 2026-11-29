@@ -34,12 +34,8 @@ public static class EndpointsModulos
                     .RequireAuthorization(ConfiguracaoAutenticacaoSessao.PoliticaRecursoProprio)
                     .AddEndpointFilter<RouteGroupBuilder, FiltroCsrfMetodosNaoSeguros>()
                     .ExigirInstalacaoAtiva(),
-                // Registro de uso por último, imediatamente antes do handler e depois da permissão da rota.
-                concluirRota: rota => rota.FilterFactories.Add((_, proximo) =>
-                {
-                    ObjectFactory fabrica = ActivatorUtilities.CreateFactory(typeof(FiltroRegistroUsoSessao), Type.EmptyTypes);
-                    return invocacao => ((IEndpointFilter)fabrica(invocacao.HttpContext.RequestServices, null)).InvokeAsync(invocacao, proximo);
-                }));
+                // Registro de uso por último, depois da permissão declarada pela rota (conferida no grupo).
+                concluirGrupo: grupo => grupo.RegistrarUsoSessao());
         return grupoV1;
     }
 }

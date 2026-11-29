@@ -57,6 +57,20 @@ jobs:
       - name: Run tests with Testcontainers
         run: dotnet test --solution backend/Boilerplate.slnx --no-restore --minimum-expected-tests 1
 
+      # SC-004 (T199): imagens construídas neste job, verificadas junto com backend/src e o publish.
+      - name: Build Docker images (api, operations)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f infra/docker/Dockerfile.api -t bps-api:sc004 .
+          docker build -f infra/docker/Dockerfile.operations -t bps-operations:sc004 .
+
+      # Zero referência ao módulo sintético (backend/tests/Modules) em backend/src/**, na saída de
+      # dotnet publish de App.Api e Platform.Operations e nas imagens; inconclusivo nunca aprova.
+      - name: Verify SC-004 distribution
+        shell: bash
+        run: infra/scripts/verificar-sc004.sh bps-api:sc004 bps-operations:sc004
+
       # Valida o Compose com valores fictícios gerados nesta execução (nunca versionados).
       # O exemplo versionado sozinho DEVE falhar: não contém segredo utilizável.
       - name: Validate Docker Compose configuration

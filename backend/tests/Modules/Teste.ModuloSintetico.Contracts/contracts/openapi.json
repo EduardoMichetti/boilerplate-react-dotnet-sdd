@@ -1,0 +1,70 @@
+{
+  "openapi": "3.0.4",
+  "info": {
+    "title": "Teste.ModuloSintetico — contrato teste-sintetico.eco",
+    "description": "Contrato do módulo sintético de SC-004 (ADR 0005 §6, D29). Publicado só no repositório, nunca servido pela instância. Rotas sob /api/v1/modules/teste-sintetico, com o fluxo comum da fundação (operations §7): tenant → marcador → sessão → CSRF nos métodos não seguros → instalação ativa → permissão → registro de uso.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/modules/teste-sintetico/eco": {
+      "get": {
+        "operationId": "ObterEcoSintetico",
+        "summary": "Devolve o eco sintético.",
+        "description": "Exige a permissão teste-sintetico.eco.ler (Ler o eco sintético de teste), dependência foundation.autorizacao v1.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "security": [ { "cookieSessao": [] } ],
+        "responses": {
+          "200": {
+            "description": "Eco sintético.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RespostaEco" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problema" },
+          "401": { "$ref": "#/components/responses/Problema" },
+          "403": { "$ref": "#/components/responses/Problema" },
+          "409": { "$ref": "#/components/responses/Problema" },
+          "503": { "$ref": "#/components/responses/Problema" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "RespostaEco": {
+        "type": "object",
+        "required": [ "eco" ],
+        "properties": {
+          "eco": { "type": "string", "enum": [ "ok" ] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "Problema": {
+        "description": "Problema da fundação (application/problem+json com code e traceId); ver o contrato da fundação.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "type": "object" }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "cookieSessao": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "bps-session"
+      }
+    }
+  }
+}

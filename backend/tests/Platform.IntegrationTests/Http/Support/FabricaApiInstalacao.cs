@@ -17,7 +17,9 @@ using Platform.Domain.Tenancy;
 using Platform.Infrastructure.Access;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
+using Platform.Modules;
 using Platform.Tests.Common;
+using Teste.ModuloSintetico;
 using Xunit;
 
 /// <summary>
@@ -54,6 +56,11 @@ public sealed record OpcoesFabricaApi
 
     /// <summary>Configurações adicionais (certificado etc.).</summary>
     public IReadOnlyDictionary<string, string?> Extras { get; init; } = new Dictionary<string, string?>();
+
+    /// <summary>
+    /// Acrescenta o módulo sintético de SC-004 à composição antes da validação (T197); falso = base sem módulos.
+    /// </summary>
+    public bool ComModuloSintetico { get; init; }
 
     /// <summary>Configuração adicional de serviços exclusivos de teste.</summary>
     public Action<IServiceCollection>? ServicosTeste { get; init; }
@@ -222,6 +229,12 @@ public sealed class FabricaApiInstalacao : WebApplicationFactory<Program>
             servicos.AddSingleton(Falhas);
             servicos.AddSingleton(ComandosSql);
             servicos.AddScoped<IInterceptor, InterceptadorTeste>();
+            if (_opcoes.ComModuloSintetico)
+            {
+                // Validado depois do Build(), com as rotas mapeadas pelo mesmo MapearModulos da base.
+                servicos.AdicionarModulos([new ModuloSintetico()]);
+            }
+
             _opcoes.ServicosTeste?.Invoke(servicos);
         });
     }
