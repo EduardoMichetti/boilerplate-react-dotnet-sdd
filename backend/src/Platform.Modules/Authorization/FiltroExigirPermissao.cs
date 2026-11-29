@@ -23,6 +23,9 @@ using Platform.Application.Access.Ports;
 /// <param name="codigoPermissao">Código da permissão exigida.</param>
 public sealed class FiltroExigirPermissao(string codigoPermissao) : IEndpointFilter
 {
+    // Permissões já conferidas nesta requisição (rotas de módulo conferem no grupo e na rota).
+    private static readonly object ChaveConferidas = new();
+
     /// <summary>
     /// Código da permissão exigida.
     /// </summary>
@@ -35,7 +38,22 @@ public sealed class FiltroExigirPermissao(string codigoPermissao) : IEndpointFil
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);
-        HttpContext http = context.HttpContext;
+        return await ConferirAsync(context.HttpContext) ?? await next(context);
+    }
+
+    /// <summary>
+    /// Confere a permissão; nulo = autorizada. Uma permissão já autorizada nesta requisição não é
+    /// consultada de novo (mesmo usuário, mesmo código, mesma chamada).
+    /// </summary>
+    /// <param name="http">Contexto HTTP.</param>
+    /// <returns>Resultado de negação (401/403) ou nulo.</returns>
+    internal async ValueTask<IResult?> ConferirAsync(HttpContext http)
+    {
+        if (http.Items.TryGetValue(ChaveConferidas, out object? valor) && valor is HashSet<string> conferidas && conferidas.Contains(CodigoPermissao))
+        {
+            return null;
+        }
+
         if (!Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out Guid idUsuario))
         {
             return NaoAutenticado(http);
@@ -54,7 +72,14 @@ public sealed class FiltroExigirPermissao(string codigoPermissao) : IEndpointFil
             return Results.Forbid();
         }
 
-        return await next(context);
+        if (http.Items[ChaveConferidas] is not HashSet<string> registro)
+        {
+            registro = new HashSet<string>(StringComparer.Ordinal);
+            http.Items[ChaveConferidas] = registro;
+        }
+
+        registro.Add(CodigoPermissao);
+        return null;
     }
 
     private static IResult NaoAutenticado(HttpContext http)

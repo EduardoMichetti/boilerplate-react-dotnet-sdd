@@ -49,6 +49,9 @@ public sealed class TestesNomesPastas
         "Configurations",
         "Consumer",
         "Contracts",
+
+        // Contrato OpenAPI versionado de um módulo: <Modulo>.Contracts/contracts/openapi.json (ADR 0005 §6, D29).
+        "contracts",
         "DesignTime",
         "Diagnostics",
         "Entities",

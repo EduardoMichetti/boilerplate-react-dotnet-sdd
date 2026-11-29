@@ -665,6 +665,20 @@
           "Platform.Infrastructure": "[1.0.0, )"
         }
       },
+      "teste.modulosintetico": {
+        "type": "Project",
+        "dependencies": {
+          "Platform.Modules": "[1.0.0, )",
+          "Teste.ModuloSintetico.Contracts": "[1.0.0, )"
+        }
+      },
+      "teste.modulosintetico.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Platform.Domain": "[1.0.0, )",
+          "Platform.Modules": "[1.0.0, )"
+        }
+      },
       "FluentValidation": {
         "type": "CentralTransitive",
         "requested": "[12.2.0, )",

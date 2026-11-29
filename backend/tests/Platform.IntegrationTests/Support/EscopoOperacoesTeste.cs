@@ -7,8 +7,10 @@ using Platform.Application.Configuration;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.IntegrationTests.Fixtures;
+using Platform.Modules;
 using Platform.Operations;
 using Platform.Tests.Common;
+using Teste.ModuloSintetico;
 
 /// <summary>
 /// Provedor sintético de senha para testes de operações (sem console interativo).
@@ -56,7 +58,8 @@ public sealed class EscopoOperacoesTeste : IAsyncDisposable
         string? retencaoDiasBruto = "30",
         Guid? overrideIdTenant = null,
         Guid? overrideIdAmbiente = null,
-        Action<IServiceCollection>? substituirServicos = null)
+        Action<IServiceCollection>? substituirServicos = null,
+        bool comModuloSintetico = false)
     {
         ServiceCollection servicos = new();
         servicos.AddLogging();
@@ -85,6 +88,12 @@ public sealed class EscopoOperacoesTeste : IAsyncDisposable
 
         // Mesma composição do Program.cs do host: o autor vem do verificador, não da fixture.
         servicos.AdicionarServicosHostOperacoes();
+
+        // SC-004 (T197): módulo sintético acrescentado à composição antes da validação (catálogo efetivo).
+        if (comModuloSintetico)
+        {
+            servicos.AdicionarModulos([new ModuloSintetico()]);
+        }
 
         // Substituição pontual (ex.: falha injetada) aplicada depois da composição real.
         substituirServicos?.Invoke(servicos);
