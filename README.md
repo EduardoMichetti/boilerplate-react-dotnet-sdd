@@ -9,9 +9,10 @@ Documentos de referência:
 | Especificação, plano e tarefas | [spec.md](specs/001-fullstack-foundation/spec.md), [plan.md](specs/001-fullstack-foundation/plan.md), [tasks.md](specs/001-fullstack-foundation/tasks.md) |
 | Modelo de dados, roles e configuração | [data-model.md](specs/001-fullstack-foundation/data-model.md) |
 | Contrato HTTP publicado (OpenAPI) | [contracts/openapi.json](specs/001-fullstack-foundation/contracts/openapi.json) (servido em `/openapi/v1.json`) |
-| EF CLI, identidades técnicas e host operacional | [contracts/operations.md](specs/001-fullstack-foundation/contracts/operations.md) |
+| EF CLI, identidades técnicas, host operacional e composição de módulos | [contracts/operations.md](specs/001-fullstack-foundation/contracts/operations.md) |
+| Comportamento da interface web (telas, erros, nova entrada, abas, E2E) | [contracts/ui.md](specs/001-fullstack-foundation/contracts/ui.md) |
 | Roteiro de validação e matriz de aceite | [quickstart.md](specs/001-fullstack-foundation/quickstart.md) |
-| Decisões | [ADR 0001](docs/adr/0001-single-tenant-per-deploy.md) (single-tenant por deploy), [ADR 0002](docs/adr/0002-sessoes-e-operacao-acesso-local.md) (sessões e operação de acesso), [ADR 0003](docs/adr/0003-tratamento-de-erros-e-validacao.md) (erros e validação) |
+| Decisões | [ADR 0001](docs/adr/0001-single-tenant-per-deploy.md) (single-tenant por deploy), [ADR 0002](docs/adr/0002-sessoes-e-operacao-acesso-local.md) (sessões e operação de acesso), [ADR 0003](docs/adr/0003-tratamento-de-erros-e-validacao.md) (erros e validação), [ADR 0004](docs/adr/0004-interface-servida-pela-api.md) (interface servida pela API), [ADR 0005](docs/adr/0005-composicao-de-modulos.md) (composição de módulos), [ADR 0006](docs/adr/0006-stack-de-crescimento-do-frontend.md) (stack de crescimento do frontend), [ADR 0007](docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md) (casca autenticada e módulos no frontend) |
 | Regras do projeto | [Constituição](.specify/memory/constitution.md) |
 
 ---
@@ -21,7 +22,8 @@ Documentos de referência:
 - **1 backend + 1 banco por instalação:** cada cliente roda na própria pilha de containers (Docker Compose local; Dokploy em produção, L4).
 - **Sem catálogo central:** não há banco compartilhado entre clientes nem listagem de tenants.
 - **Marcador físico do banco:** o schema `foundation` guarda uma linha singleton com `IdTenant`/`IdAmbiente`. API, tooling de migrations e host operacional conferem o marcador e a versão do esquema antes de tocar em dados; divergência responde 503 `DEPENDENCY_UNAVAILABLE` (nunca 200 vazio ou 401 silencioso).
-- **Projetos backend:** `Platform.Domain`, `Platform.Application`, `Platform.Infrastructure`, `App.Api` (HTTP) e `Platform.Operations` (console de operação, sem servidor HTTP).
+- **Projetos backend:** `Platform.Domain`, `Platform.Application`, `Platform.Infrastructure`, `Platform.Modules` (contrato de módulo e catálogo efetivo de permissões), `App.Composition` (lista única de módulos do produto), `App.Api` (HTTP) e `Platform.Operations` (console de operação, sem servidor HTTP).
+- **Interface web:** React 19 + TypeScript + Vite em [frontend/](frontend/), compilada dentro da imagem da API e servida por ela na mesma origem (ver a seção "Interface web (L3)" abaixo).
 
 ### Identidades do PostgreSQL por instalação
 
@@ -44,10 +46,10 @@ Cada operador tem **login PostgreSQL individual** (`LOGIN_OPERADOR_ACESSO`, ex.:
 | **L1** | Fundação do backend e persistência: modelo de usuários/permissões, migrations versionadas, liveness/readiness, Compose local e CI. | **Concluído** |
 | **L2** | Autenticação e acesso local ao tenant: sessão por cookie revogável, antiforgery, `/me` e `/context`, host operacional de contas/permissões e `sessao limpar`. | **Concluído** |
 | **L2.1** | Sessão por inatividade (padrão 30 min) + teto absoluto (padrão 600 min), registro de uso, motivo da negação só no log, limpeza pela expiração efetiva e contrato 2.1.0. | **Concluído** |
-| **L3** | Frontend React 19 + TypeScript + Vite consumindo o contrato OpenAPI; extensão modular. | Em andamento (gate Q0) |
+| **L3** | Interface web de acesso (React 19 + TypeScript + Vite) servida pela API, casca autenticada, nova entrada no próprio local, composição de módulos no backend, E2E bloqueantes e CI do frontend. | Implementado; aceite final (CI verde e SC-001 manual) no PR para `main` |
 | **L4** | Publicação Dokploy/VPS, TLS, backups e restauração por instalação, agendamento externo de `sessao limpar`. | Planejado |
 
-O que a L2 **não** entrega: frontend, cadastro público, reset de senha por email/HTTP, JWT/refresh, listagem de tenants, deploy e backup/restauração.
+O que a L3 **não** entrega: cadastro público, reset de senha por email/HTTP, JWT/refresh, listagem de tenants, módulos de negócio (só o mecanismo e um módulo sintético de teste), módulos no frontend (entram com o primeiro módulo de negócio real, [ADR 0007 §4](docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md)), deploy e backup/restauração.
 
 ---
 
@@ -55,7 +57,8 @@ O que a L2 **não** entrega: frontend, cadastro público, reset de senha por ema
 
 - **.NET SDK** da feature band declarada em [global.json](global.json) (base `10.0.404`, roll-forward `latestFeature`, sem preview).
 - **Docker** com Compose v2 (Docker Desktop ou Engine Linux). Os testes de integração sobem PostgreSQL real descartável via Testcontainers.
-- Git e PowerShell ou Bash.
+- Git e PowerShell ou Bash. O roteiro dos E2E ([preparar-acesso-local.ps1](infra/scripts/preparar-acesso-local.ps1)) exige **PowerShell 7.4+** (`pwsh`).
+- **Node.js 26.x** a partir de 26.13.1 ([frontend/.nvmrc](frontend/.nvmrc)) **somente** para desenvolver o frontend e rodar seus testes; executar a aplicação não exige Node (a interface é compilada dentro da imagem da API).
 
 ---
 
@@ -71,9 +74,11 @@ dotnet test --solution backend/Boilerplate.slnx --no-restore --minimum-expected-
 
 O runner é o Microsoft.Testing.Platform (`global.json`), por isso use `--solution`. Suítes:
 
-- `Platform.UnitTests`: regras de domínio/aplicação, opções, arquitetura e host operacional.
-- `Platform.ContractTests`: contrato HTTP, Problem Details e documento OpenAPI servido.
-- `Platform.IntegrationTests`: PostgreSQL real com instalações A e B, sessões, grants, migration, carga isolada SC-003 e consumidor independente SC-005 (exige Docker).
+- `Platform.UnitTests`: regras de domínio/aplicação, opções, arquitetura (inclusive referências de módulos e nomes de pasta), validação da composição de módulos e host operacional.
+- `Platform.ContractTests`: contrato HTTP, Problem Details, documento OpenAPI servido e entrega da interface (cabeçalhos, cache, fallback).
+- `Platform.IntegrationTests`: PostgreSQL real com instalações A e B, sessões, grants, migration, carga isolada SC-003, consumidor independente SC-005 e variantes SC-004 com e sem o módulo sintético de [backend/tests/Modules/](backend/tests/Modules/) (exige Docker).
+
+Frontend: testes de unidade e de componentes com Vitest (`npm run testar`) e E2E com Playwright contra a stack real — ver [Desenvolvimento do frontend](#desenvolvimento-do-frontend) e [E2E](#e2e-chromium--axe) abaixo.
 
 O [nuget.config](nuget.config) da raiz limpa as origens herdadas da máquina (`<clear/>`) e usa somente `nuget.org`; o Central Package Management exige origem única (`NU1507`).
 
@@ -146,7 +151,7 @@ $op = "docker compose --project-name boilerplate-a -f $compose --env-file infra/
 
 | Comando | Efeito |
 | :--- | :--- |
-| `conta criar --id-tenant UUID --id-ambiente UUID --email EMAIL --nome-exibicao NOME` | Cria conta local (sem permissão automática). Senha lida por prompt sem eco. |
+| `conta criar --id-tenant UUID --id-ambiente UUID --email EMAIL --nome-exibicao NOME` | Cria conta local (sem permissão automática). Senha lida por prompt sem eco ou, com a entrada padrão redirecionada, por duas linhas dela (G32). |
 | `conta desativar --id-tenant UUID --id-ambiente UUID --id-usuario UUID` | Desativa e revoga todas as sessões da conta. |
 | `conta reativar --id-tenant UUID --id-ambiente UUID --id-usuario UUID` | Reativa sem ressuscitar sessões. |
 | `conta redefinir-senha --id-tenant UUID --id-ambiente UUID --id-usuario UUID` | Redefine senha (prompt sem eco), remove lockout e revoga sessões. |
@@ -157,7 +162,8 @@ $op = "docker compose --project-name boilerplate-a -f $compose --env-file infra/
 
 Exemplo: `Invoke-Expression "$op conta criar --id-tenant <IdTenant> --id-ambiente <IdAmbiente> --email acesso@example.invalid --nome-exibicao 'Teste A'"`.
 
-- Senhas **nunca** vão em argumento, variável de ambiente, stdout ou arquivo; argumentos como `--senha`/`--actor` são rejeitados.
+- Senhas **nunca** vão em argumento, variável de ambiente, stdout ou arquivo; argumentos como `--senha`/`--actor` são rejeitados. Para automação (G32), envie senha e confirmação por pipe com `run --rm -T operations ...`, gerando a senha em memória e sem imprimi-la — como faz o roteiro dos E2E.
+- `permissao conceder` aceita somente códigos do **catálogo efetivo** (fundação + módulos compostos); fora dele, `PERMISSAO_DESCONHECIDA`.
 - Saída: um objeto JSON em stdout (`idOperacao`, `resultado` `sucesso`/`negado`/`falha`, `codigo`…); exit code 0 somente para sucesso persistido e auditado. Toda execução com alvo validado grava um `RegistroOperacaoAcesso` com o login individual do operador.
 - **`sessao limpar` não roda sozinho:** a API não tem job, timer nem `IHostedService` de limpeza. O agendamento externo (cron/Dokploy) é da L4; até lá, execute manualmente.
 
@@ -171,8 +177,11 @@ Com `EstadoTenant=Ativo`:
 docker compose --project-name boilerplate-a -f $compose --env-file infra/.env.local up -d api
 curl http://localhost:8080/health/live     # processo vivo, sem banco
 curl http://localhost:8080/health/ready    # opções, marcador e versão do banco
-curl http://localhost:8080/openapi/v1.json # contrato L2
+curl http://localhost:8080/openapi/v1.json # contrato publicado
+curl http://localhost:8080/api/v1/tenant   # id, nome da empresa e buildId (sem X-Tenant-Id)
 ```
+
+Abra `http://localhost:8080/` no navegador: entrada com o nome da empresa → contexto de acesso após o login com a conta da etapa 3. Este é o caminho do SC-001 ([quickstart §9](specs/001-fullstack-foundation/quickstart.md)).
 
 #### Alternativa: API no host (F5 / `dotnet run`)
 
@@ -194,6 +203,68 @@ No VS Code, o perfil `C#: App.Api (Host Local)` lê `StringsConexao__BancoApp` d
 A jornada de login com cookie jar (antiforgery → `POST /api/v1/sessions` → `/api/v1/me` → `/api/v1/context` → `DELETE /api/v1/sessions/current`) está em [quickstart.md §5](specs/001-fullstack-foundation/quickstart.md#5-consumidor-independente--sc-005). Toda rota de acesso exige o header `X-Tenant-Id`.
 
 Para validar A e B juntas, use `--project-name boilerplate-b`, `--env-file infra/.env.b.local` e valores distintos de `IdTenant`, `IdAmbiente`, `BANCO_APP`, `PORTA_API` e segredos. Portas diferentes no mesmo hostname **não** isolam cookies: use cookie jars separados.
+
+---
+
+## 🖥️ Interface web (L3)
+
+Comportamento observável em [contracts/ui.md](specs/001-fullstack-foundation/contracts/ui.md); decisões nas ADRs [0004](docs/adr/0004-interface-servida-pela-api.md), [0006](docs/adr/0006-stack-de-crescimento-do-frontend.md) e [0007](docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md).
+
+- **Servida pela API, na mesma origem.** O `Dockerfile.api` compila o frontend num estágio Node e copia `dist/` para o web root da API. Sem CORS, sem build por ambiente e sem configuração embutida no bundle: a empresa vem de `GET /api/v1/tenant` (público, sem `X-Tenant-Id`) e as chamadas autenticadas usam o mesmo cookie de sessão.
+- **Cabeçalhos:** toda página e resposta leva `Content-Security-Policy` sem `unsafe-inline` (`default-src 'self'; script-src 'self'; style-src 'self'; … frame-ancestors 'none'`); nada de estilo ou script inline (prop `style` proibida pelo lint). `index.html`, rotas da interface, `/api`, `/openapi` e `/health` respondem `Cache-Control: no-store`; só `/assets/*` (nomes com hash de conteúdo) é `public, max-age=31536000, immutable`. Rotas desconhecidas sob `/api`, `/openapi`, `/health` e `/assets` são 404 — nunca devolvem o `index.html`.
+- **Nova versão:** o build grava um `buildId` (hash de conteúdo) que a API anuncia em `/api/v1/tenant`; diferença do embutido mostra "Nova versão disponível". Falha ao carregar um arquivo da interface recarrega a página **uma** vez (sem marcador gravado). Fora de Development/Testes, a API não inicia sem o build da interface no web root.
+- **Navegadores:** duas últimas versões estáveis de Chrome, Edge e Firefox desktop. Cookies não são isolados por porta: use **um perfil de navegador por instalação** (ex.: A em `http://localhost:8080`, B em outro perfil).
+- **Nada no navegador:** conta, contexto, empresa e estado da tela vivem só na memória da aba. Nada em `localStorage`, `sessionStorage`, IndexedDB ou cookie legível por script (o lint bloqueia o uso e os E2E verificam ao fim de cada jornada). Sem telemetria; nenhuma requisição sai da origem.
+- **Nova entrada no próprio local:** quando a sessão expira ou é revogada, a casca inteira fica escondida e inerte e um diálogo pede nova entrada. Com a **mesma conta**, a tela volta exatamente como estava e só leituras (`GET`) são repetidas; gravações negadas **não** são reenviadas ("A ação não foi concluída. Repita após entrar."). Com outra conta, todo o estado é descartado. Sem login silencioso, temporizador de expiração ou keep-alive.
+- **Várias abas:** `BroadcastChannel('bps-sessao')` leva apenas `{ "tipo": "logout" }` após um logout explícito. Expiração e revogação são percebidas por cada aba na próxima chamada ou ao voltar o foco, visibilidade ou navegação (revalidação de `/me`, uma por vez, sem polling).
+- **Casca autenticada:** cabeçalho (empresa, usuário, **Sair**), navegação "Principal" com "Meu acesso" e `<main>`, com "Pular para o conteúdo" como primeiro Tab. Navegação em três faixas: ≥ 1024 px lateral expandida, 768–1023 px trilho com ícones e "Expandir menu", < 768 px botão "Menu" no cabeçalho abrindo um painel. Fora da casca: carregando, indisponível, entrada e página não encontrada sem sessão.
+- **Dados da API:** `ClienteApi` (fetch na mesma origem, antiforgery antes de login/logout, categorias de erro de ui.md §3) e TanStack Query por cima dele, **sem** retry, refetch no foco/reconexão/intervalo ou persistência; a revalidação é controlada pela sessão. Os tipos da fundação ficam escritos à mão em [frontend/src/api/tipos.ts](frontend/src/api/tipos.ts), com a versão do contrato no cabeçalho, até a adoção do gerador ([ADR 0006 §2](docs/adr/0006-stack-de-crescimento-do-frontend.md)): ao mudar o OpenAPI, atualize esse arquivo no mesmo PR.
+
+### Desenvolvimento do frontend
+
+```powershell
+Set-Location frontend
+npm ci                         # instala as dependências do lockfile (e o hook de pré-commit)
+npm run dev                    # vite dev com proxy de /api, /openapi e /health para a API local
+npm run formatar:verificar     # Prettier
+npm run lint                   # ESLint com tipos (inclui regras de hooks, Query e armazenamento)
+npm run tipos                  # tsc --noEmit
+npm run testar                 # Vitest + Testing Library
+npm run build                  # vite build + buildId em dist/.vite/id-build.txt
+npm run orcamento              # JS inicial ≤ limite de orcamento.json (gzip)
+npm run verificar:pastas       # nomes de pasta em inglês (lista fechada, G40)
+npm audit --audit-level=high
+```
+
+- O `npm run dev` encaminha `/api`, `/openapi` e `/health` para `http://localhost:8080` (API da instalação A); outra origem por `ORIGEM_API_DESENVOLVIMENTO`. O navegador continua vendo uma só origem.
+- **Hook de pré-commit (conveniência):** `npm ci` instala husky + lint-staged (`core.hooksPath = frontend/.husky/_`); a cada commit, Prettier e ESLint rodam nos arquivos de `frontend/` que estão no stage, por `node node_modules/...`. `HUSKY=0` desliga a instalação (CI e imagem da API). **O CI é a garantia**; o hook só antecipa as falhas.
+- **Orçamento (NFR-013):** o JavaScript do carregamento inicial (entrada e seus imports estáticos) deve somar no máximo `limiteBytesGzip` de [frontend/orcamento.json](frontend/orcamento.json) (204 800 = 200 KiB gzip); código carregado sob demanda não conta. Um produto derivado **pode** ajustar o limite, no mesmo PR, com justificativa documentada (o que entrou, por que não pode ser carregado sob demanda e o novo valor) na descrição do PR e numa ADR do produto.
+
+### E2E (Chromium + axe)
+
+Contra a stack real, com a API servindo a interface, num projeto Compose isolado (`boilerplate-e2e`, porta 8090):
+
+```powershell
+pwsh ./infra/scripts/preparar-acesso-local.ps1    # quickstart §2–§4 e §9 com valores sintéticos gerados
+Set-Location frontend
+npx playwright install chromium                   # uma vez por máquina
+npx playwright test
+pwsh ../infra/scripts/preparar-acesso-local.ps1 -Encerrar
+```
+
+- O roteiro gera `infra/.env.e2e.local` com senhas aleatórias (nunca impressas), recria só os volumes desse projeto, aplica a migration, cria `pessoa.a`/`pessoa.b` (com `foundation.context.read`) e `pessoa.sem` pelo host operacional com senha por pipe e espera `/health/ready`. Ao Playwright vai apenas `infra/.env.e2e.playwright.local` (origem, tenant e credenciais sintéticas). Ambos são ignorados pelo Git e removidos por `-Encerrar`.
+- Os testes chamam `-ReiniciarInativa`/`-ReiniciarAtiva` e `-RevogarSessoes <email>`. Execução serial; o limite real de login (5/min por IP) é respeitado por uma janela local e o teste do limite roda por último.
+- Em toda jornada: zero mensagem de CSP no console, todas as requisições na mesma origem, armazenamento do navegador vazio, nenhum service worker e axe sem violações sérias/críticas.
+
+### Módulos (composição no backend)
+
+A L3 entrega o **mecanismo** ([ADR 0005](docs/adr/0005-composicao-de-modulos.md), [operations.md §9](specs/001-fullstack-foundation/contracts/operations.md#9-composição-de-módulos)); a base não tem módulos de negócio.
+
+- **Incluir:** referencie os projetos do módulo em [App.Composition.csproj](backend/src/App.Composition/App.Composition.csproj) e acrescente a instância à lista `ComposicaoModulos.Modulos`. **Omitir:** remova a instância e a referência. Não há ativação por configuração.
+- A API e o host operacional validam a composição ao iniciar; qualquer erro encerra o processo com exit code não zero e só o código e os ids declarados: `MODULO_ID_INVALIDO` (fora de `^[a-z][a-z0-9-]{1,31}$`), `MODULO_ID_RESERVADO` (`foundation`), `MODULO_DUPLICADO`, `MODULO_DADOS_NAO_SUPORTADOS`, `PERMISSAO_PREFIXO_INVALIDO` (sem `<id>.`), `PERMISSAO_DUPLICADA`, `PERMISSAO_DESCRICAO_INVALIDA` (pt-BR, 1–200 caracteres), `CONTRATO_INVALIDO`, `CONTRATO_DUPLICADO`, `DEPENDENCIA_NAO_ATENDIDA` e `DEPENDENCIA_CICLICA`.
+- Rotas do módulo ficam em `/api/v1/modules/<id-modulo>/…` ([operations §7](specs/001-fullstack-foundation/contracts/operations.md#7-contrato-http-l3)), sob a mesma sessão, CSRF, instalação ativa e registro de uso da fundação; `ExigirPermissao(codigo)` vem do contrato `foundation.autorizacao` v1. Implementação de módulo só referencia `Platform.Modules`, `Platform.Application`, `Platform.Domain` e `*.Contracts` de outros módulos (testes de arquitetura).
+- Permissões do módulo entram no catálogo efetivo com descrição; `/context` devolve `permissionDetails` na ordem do catálogo. Revogar código de módulo omitido continua possível (permissão inerte).
+- Exemplo completo e variantes do SC-004: o módulo sintético em [backend/tests/Modules/](backend/tests/Modules/) e a verificação de distribuição [infra/scripts/verificar-sc004.sh](infra/scripts/verificar-sc004.sh) ([quickstart §11](specs/001-fullstack-foundation/quickstart.md)).
 
 ---
 
@@ -241,5 +312,13 @@ A fundação armazena somente dois campos pessoais por conta (Constituição VI)
 - validação de `infra/compose.yaml` com valores fictícios gerados na execução, e confirmação de que `infra/.env.example` sozinho falha;
 - auditoria NuGet bloqueando vulnerabilidades altas/críticas;
 - Gitleaks contra secrets. Falso-positivo só é aceito após triagem, por fingerprint exato em [.gitleaksignore](.gitleaksignore) (nunca por regra ou caminho inteiro).
+- build das imagens `api` e `operations` e verificação de distribuição do SC-004 ([verificar-sc004.sh](infra/scripts/verificar-sc004.sh)).
+
+[.github/workflows/frontend-ci.yml](.github/workflows/frontend-ci.yml) roda em alterações de `frontend/**`, `backend/**` e `infra/**`, com `HUSKY=0`:
+
+- job **qualidade**: `npm ci`, formatação, lint, tipos, Vitest, build, orçamento, `npm audit --audit-level=high`, nomes de pasta e Gitleaks sobre `frontend/` e `frontend/dist`;
+- job **e2e**: roteiro da stack, Chromium do Playwright, E2E, duração total no resumo do job (falha acima de 45 min, SC-001), relatório e traces como artefato em falha e `-Encerrar` ao fim.
+
+Ambos os workflows disparam em push e pull request para `main`; ações fixadas por SHA e `permissions: contents: read`.
 
 Pull requests seguem [.github/pull_request_template.md](.github/pull_request_template.md) (objetivo, riscos, evidências, documentação, contratos, tenants, dependências e critérios de qualidade).

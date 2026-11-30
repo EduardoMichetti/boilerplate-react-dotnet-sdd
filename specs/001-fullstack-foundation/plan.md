@@ -9,8 +9,10 @@ da L2 (sessão por inatividade + teto absoluto, recorte **L2.1**), depois a L3 s
 modelo de sessão, registrando somente o delta.
 **Status**: **L2.1 concluída** (R0–R3, Phases 19–22 de [tasks.md](tasks.md); aceite
 registrado no checkpoint R3 e Backend CI verde no PR #1 e no merge em `main`,
-2026-11-25). **L3**: em andamento no branch `feat/l3-interface-modulos`, a partir do gate
-Q0 (Phase 23). L3 corresponde a I3 nos artefatos anteriores.
+2026-11-25). **L3**: implementada no branch `feat/l3-interface-modulos` (Q0–Q5, Phases
+23–28, PRs #2–#7, com aceite local registrado em cada checkpoint de [tasks.md](tasks.md));
+documentação e aceite final na Phase 29 — Backend CI e Frontend CI verdes e SC-001 manual
+pendentes do PR da L3 para `main`. L3 corresponde a I3 nos artefatos anteriores.
 **Revisões**: 2026-11-23 (plano L3); **2026-11-24** (L2.1 prioritária; deltas L3 de
 permissões com descrição, validade da sessão na tela, nova entrada no próprio local,
 várias abas, nenhum armazenamento no navegador; migration inicial regenerada);
@@ -459,7 +461,7 @@ regenerada (D32), validada em banco novo.
 
 | Requisito | Evidência exigida |
 |---|---|
-| FR-006, SC-002 (sessão) | Matriz da [quickstart §7.1](quickstart.md#71-l21--sessão-por-inatividade-e-teto-absoluto-alvo-ainda-não-implementado): inatividade 30 nega (29:59 aceita); uso a cada 29 min e a cada 1 min até 600 (599:59 aceita, 600:00 nega); negadas não renovam (403, 409, CSRF); inativação não pausa; limites 4/5, 240/241, 29/30, 720/721; não inteiro; inatividade > teto; chave obsoleta; fixado na emissão; limitação de escrita; CHECKs; concorrência registro de uso × revogação/login; revalidação por `/me` renovando. |
+| FR-006, SC-002 (sessão) | Matriz da [quickstart §7.1](quickstart.md#71-l21--sessão-por-inatividade-e-teto-absoluto): inatividade 30 nega (29:59 aceita); uso a cada 29 min e a cada 1 min até 600 (599:59 aceita, 600:00 nega); negadas não renovam (403, 409, CSRF); inativação não pausa; limites 4/5, 240/241, 29/30, 720/721; não inteiro; inatividade > teto; chave obsoleta; fixado na emissão; limitação de escrita; CHECKs; concorrência registro de uso × revogação/login; revalidação por `/me` renovando. |
 | NFR-006 (motivo da negação) | Cinco motivos com relógio controlado: respostas 401 idênticas exceto `traceId`; `SessaoNegada` com motivo e `TraceId` corretos em `CapturaLogs`; nenhum cookie, id de sessão/conta ou IP no log (D37). |
 | FR-008 e controles L2 | Regressão integral da §6 (troca atômica, conflito, bloqueio, sessões por dispositivo, A×B). |
 | FR-033 (`sessao limpar`) | Corte pela expiração efetiva com fronteira exata; um registro por execução. |
@@ -529,4 +531,6 @@ são lidas de duas linhas da entrada padrão, sem eco (G32; operations §5).
 O item "marcador em `sessionStorage`" do plano anterior foi **removido** (D36).
 Exceções registradas da L2 permanecem (data-model §3). A L2.1 e a L3 não acrescentam
 exceção de nomes ou identificadores. Tasks geradas em 2026-11-24 (T135–T219, Phases
-19–29, preservando o histórico L1/L2); G37 (2026-11-26) acrescentou T220–T225; próximo passo: gate R0 (T135).
+19–29, preservando o histórico L1/L2); G37 (2026-11-26) acrescentou T220–T225. L2.1
+concluída em 2026-11-25; L3 implementada até a Phase 28 em 2026-11-29; próximo passo:
+aceite final da Phase 29 (T218 com CI verde no PR para `main` e T219 manual).

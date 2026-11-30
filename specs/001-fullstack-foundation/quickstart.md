@@ -1,7 +1,8 @@
-# Quickstart: validar a L1, a L2, a L2.1 e (alvo) a L3
+# Quickstart: validar a L1, a L2, a L2.1 e a L3
 
 **Date**: 2026-11-05 | **Revisão**: 2026-11-12 (Parada L2-5); 2026-11-23 (roteiro L3 §8–§12, design);
-2026-11-24 (roteiro **L2.1** §7.1 — sessão por inatividade + teto absoluto; ajustes L3)
+2026-11-24 (roteiro **L2.1** §7.1 — sessão por inatividade + teto absoluto; ajustes L3);
+2026-11-30 (L3 implementada: §8–§12 com o roteiro real, T216)
 **References**: [plano](plan.md), [modelo](data-model.md),
 [operações](contracts/operations.md), [API L2](contracts/openapi.json),
 [README](../../README.md).
@@ -12,7 +13,11 @@ nomes reais (variáveis G4/G16 do `.env.local`, roles derivadas do banco G6, ser
 `operations`). A matriz §6 é o roteiro de aceite; a evidência da última execução fica
 no checkpoint da Phase 18 em [tasks.md](tasks.md). **L2.1 implementada** (sessão por
 inatividade + teto absoluto, §7.1; migration inicial regenerada — recriar bancos locais
-pela §3); evidência no checkpoint da Phase 22 em [tasks.md](tasks.md).
+pela §3); evidência no checkpoint da Phase 22 em [tasks.md](tasks.md). **L3 implementada**
+(Phases 23–28: interface servida pela API, composição de módulos, E2E e CI do frontend;
+migration inicial regenerada outra vez — recriar bancos locais pela §3); evidências locais
+nos checkpoints Q0–Q5 e aceite final (CI verde e SC-001 manual) no checkpoint da Phase 29
+em [tasks.md](tasks.md).
 
 ## 1. Pré-requisitos e regressão L1 disponível
 
@@ -121,6 +126,9 @@ Não gerar migration por cliente nem chamar migration pelo endpoint HTTP.
 
 Criar uma conta sintética por instalação com o host operacional (perfil `operations`).
 Entrar senhas **diferentes** e privadas no prompt sem eco; não incluí-las no comando.
+Em automação (G32), a senha e a confirmação podem ir por pipe, em duas linhas da entrada
+padrão, com `run --rm -T operations ...` — como faz o roteiro da §10; nunca por argumento,
+variável de ambiente ou arquivo.
 Guardar os `idUsuario` retornados, não inferi-los de um exemplo.
 
 ```powershell
@@ -356,10 +364,10 @@ Evidência: suites verdes no CI, registro da execução da §7.1 em [tasks.md](t
 (seção L2.1) e ADR 0002 revisada. Só então a L3 pode começar.
 
 
-## 8. L3 — pré-requisitos adicionais (alvo, ainda não implementado)
+## 8. L3 — pré-requisitos adicionais
 
-As §8–§12 descrevem a validação da L3 conforme [plan.md](plan.md); os comandos só
-funcionam após a implementação. Para o caminho SC-001 (clone limpo → tela autenticada)
+As §8–§12 descrevem a validação da L3 conforme [plan.md](plan.md), com os comandos
+conferidos na execução da Phase 28 (checkpoint Q5 em [tasks.md](tasks.md)). Para o caminho SC-001 (clone limpo → tela autenticada)
 bastam Git, PowerShell e Docker/Compose v2: a interface é compilada dentro da imagem da
 API. Node.js 26.x a partir de 26.13.1 (`frontend/.nvmrc`) só é necessário para desenvolver o frontend e
 rodar seus testes localmente.
@@ -407,16 +415,27 @@ npm run testar                  # Vitest + Testing Library
 npm run build                   # vite build + id de build
 npm run orcamento               # JS inicial ≤ limite de orcamento.json (gzip)
 npm audit --audit-level=high
+npm run verificar:pastas        # nomes de pasta em inglês (lista fechada, G40)
 npm run dev                     # vite dev com proxy de /api, /openapi, /health para a API local
 ```
 
 E2E (Chromium + axe) contra a stack local com a API servindo a interface, preparada pelo
-roteiro automatizado (mesmos passos das §2–§4 e §9, com valores sintéticos gerados):
+roteiro automatizado (mesmos passos das §2–§4 e §9, com valores sintéticos gerados, no
+projeto Compose isolado `boilerplate-e2e`, porta 8090; exige PowerShell 7.4+):
 
 ```powershell
-pwsh .\infra\scripts\<roteiro-acesso-local>.ps1   # nome definido nas tasks L3
-npx playwright test
+Set-Location ..                                          # raiz do repositório
+pwsh .\infra\scripts\preparar-acesso-local.ps1           # build, migration, 3 contas por pipe (G32), API pronta
+Set-Location .\frontend
+npx playwright install chromium                          # uma vez por máquina (no CI: --with-deps)
+npx playwright test                                      # 24 cenários; o do limite de login roda por último
+pwsh ..\infra\scripts\preparar-acesso-local.ps1 -Encerrar # remove o projeto, volumes e arquivos privados
 ```
+
+O roteiro grava `infra/.env.e2e.local` (segredos aleatórios, nunca impressos) e exporta ao
+Playwright só `infra/.env.e2e.playwright.local` (origem, tenant e credenciais sintéticas),
+ambos ignorados pelo Git. Os testes usam também `-ReiniciarInativa`/`-ReiniciarAtiva` e
+`-RevogarSessoes <email>`.
 
 Esperado: todos os cenários de [ui.md](contracts/ui.md) aprovados — inclusive os da
 [§9 de ui.md](contracts/ui.md#9-cenários-e2e-bloqueantes-acrescentados-l3) (expiração com
