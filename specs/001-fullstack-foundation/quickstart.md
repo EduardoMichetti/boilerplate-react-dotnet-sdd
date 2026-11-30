@@ -2,7 +2,8 @@
 
 **Date**: 2026-11-05 | **Revisão**: 2026-11-12 (Parada L2-5); 2026-11-23 (roteiro L3 §8–§12, design);
 2026-11-24 (roteiro **L2.1** §7.1 — sessão por inatividade + teto absoluto; ajustes L3);
-2026-11-30 (L3 implementada: §8–§12 com o roteiro real, T216)
+2026-11-30 (L3 implementada: §8–§12 com o roteiro real, T216; seção "Caminho SC-001" a partir
+dos achados do teste manual, T219)
 **References**: [plano](plan.md), [modelo](data-model.md),
 [operações](contracts/operations.md), [API L2](contracts/openapi.json),
 [README](../../README.md).
@@ -18,6 +19,154 @@ pela §3); evidência no checkpoint da Phase 22 em [tasks.md](tasks.md). **L3 im
 migration inicial regenerada outra vez — recriar bancos locais pela §3); evidências locais
 nos checkpoints Q0–Q5 e aceite final (CI verde e SC-001 manual) no checkpoint da Phase 29
 em [tasks.md](tasks.md).
+
+## Caminho SC-001: do clone limpo à tela autenticada (só a instalação A)
+
+Comece por aqui se você quer **ver a aplicação funcionando**. São 10 passos para colar em
+sequência, **na mesma janela** do PowerShell (Windows PowerShell 5.1 ou PowerShell 7), sem
+editar arquivos à mão. As seções §1–§12 abaixo são a referência completa (instalações A e B,
+matrizes de aceite, gates); não são necessárias para este caminho.
+
+**Antes de começar**: Git, PowerShell e Docker Desktop instalados, com o Docker rodando
+(`docker info` responde sem erro) e a porta 8080 livre. Não é preciso .NET nem Node.js: a API e
+a interface são compiladas dentro das imagens.
+
+**Duas credenciais diferentes** aparecem no caminho; não as confunda:
+
+| Credencial | Para que serve | De onde vem |
+|---|---|---|
+| Login e senhas de infraestrutura (`LOGIN_OPERADOR_ACESSO`, `SENHA_*`) | Só para os containers e os comandos administrativos (`conta criar`, `permissao conceder`). **Nunca** para entrar na tela | Gerados no passo 3, ficam em `infra\.env.local`; você não precisa conhecê-los |
+| Conta da interface (`acesso@example.invalid` + a senha que você escolher) | Entrar no navegador | Criada por você no passo 6 |
+
+**1. Clonar** (pasta nova; troque a URL pela do repositório):
+
+```powershell
+git clone <url-do-repositório> boilerplate
+Set-Location .\boilerplate
+```
+
+**2. Variáveis desta sessão** (os ids são os do `infra/.env.example`; se fechar a janela,
+cole este bloco de novo):
+
+```powershell
+$compose = '.\infra\compose.yaml'
+$localA = '.\infra\.env.local'
+$tenantA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+$ambienteA = '11111111-1111-4111-8111-111111111111'
+$origemA = 'http://localhost:8080'
+```
+
+**3. Criar o arquivo privado `infra\.env.local`** a partir do exemplo, com senhas de
+infraestrutura aleatórias (nada é exibido; o arquivo é ignorado pelo Git). A instalação começa
+**inativa**, como a migration exige. Se o arquivo já existir, o bloco para sem alterá-lo:
+
+```powershell
+if (Test-Path $localA) { throw "$localA já existe. Apague-o só se for descartável ou siga com ele." }
+function New-SegredoLocal {
+    $alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    $bytes = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    -join ($bytes | ForEach-Object { $alfabeto[$_ % $alfabeto.Length] })
+}
+$valores = @{
+    EstadoTenant                = 'Inativo'
+    SENHA_SUPERUSUARIO_POSTGRES = New-SegredoLocal
+    SENHA_OWNER                 = New-SegredoLocal
+    SENHA_RUNTIME               = New-SegredoLocal
+    LOGIN_OPERADOR_ACESSO       = 'appdb_cliente_a_op_local'
+    SENHA_OPERADOR_ACESSO       = New-SegredoLocal
+}
+$exemplo = [System.IO.File]::ReadAllLines((Resolve-Path '.\infra\.env.example').Path, [System.Text.Encoding]::UTF8)
+[string[]] $linhas = $exemplo | ForEach-Object {
+    $chave = ($_ -split '=', 2)[0]
+    if ($_ -notmatch '^\s*#' -and $valores.ContainsKey($chave)) { "$chave=$($valores[$chave])" } else { $_ }
+}
+[System.IO.File]::WriteAllLines((Join-Path (Get-Location).Path $localA), $linhas, (New-Object System.Text.UTF8Encoding $false))
+docker compose --project-name boilerplate-a -f $compose --env-file $localA config --quiet
+```
+
+Esperado: nenhuma saída (o `config --quiet` só fala se houver erro).
+
+**4. Construir as imagens e criar o banco do zero.** O `down --volumes` apaga uma instalação A
+local anterior (projeto `boilerplate-a`), inclusive o banco; só faça isso com dados descartáveis.
+O build leva alguns minutos na primeira vez:
+
+```powershell
+docker compose --project-name boilerplate-a -f $compose --env-file $localA down --volumes
+docker compose --project-name boilerplate-a -f $compose --env-file $localA build api migrations operations
+docker compose --project-name boilerplate-a -f $compose --env-file $localA up -d --wait postgres
+```
+
+**5. Aplicar a migration inicial** (a inicialização de banco vazio é autorizada só nesta
+execução, pelo `-e`):
+
+```powershell
+docker compose --project-name boilerplate-a -f $compose --env-file $localA --profile migrations run --rm -e Migracoes__PermitirInicializarBancoVazio=true migrations dotnet ef database update --project Platform.Infrastructure --startup-project App.Api --context AcessoTenantDbContext -- --tenant-id $tenantA --environment-id $ambienteA
+```
+
+Esperado: termina com `Applying migration '…_EsquemaInicialAcessoTenant'.` e `Done.`. Uma
+linha `Failed executing DbCommand … __EFMigrationsHistory` antes disso é **normal** num banco
+vazio: o EF Core procura o histórico, não encontra e o cria.
+
+**6. Criar a conta da interface.** Escolha a senha **antes**: 12 a 128 caracteres, com
+maiúscula, minúscula, dígito e símbolo (ex.: o formato `Exemplo-Sc001-2026`), **sem acentos nem
+`~ ^ ´ ¨ "`** (teclas de composição podem gerar caracteres diferentes no terminal do container).
+O comando pede `Senha:` e `Confirmação da senha:` **sem mostrar o que é digitado**: escreva a senha
+no Bloco de Notas, copie e cole com o botão direito nos dois prompts, e use a mesma cópia no
+navegador.
+
+```powershell
+docker compose --project-name boilerplate-a -f $compose --env-file $localA --profile operations run --rm operations conta criar --id-tenant $tenantA --id-ambiente $ambienteA --email acesso@example.invalid --nome-exibicao "Teste A"
+```
+
+Esperado: um JSON com `"resultado":"sucesso"` e um `idUsuario`. As linhas
+`Cannot load library libgssapi_krb5.so.2` são **inofensivas** (o driver do PostgreSQL procura
+Kerberos, não acha e segue com usuário e senha).
+
+**7. Conceder a permissão** (cole o `idUsuario` do JSON quando pedido):
+
+```powershell
+$idUsuarioA = Read-Host 'Cole o idUsuario do JSON acima'
+docker compose --project-name boilerplate-a -f $compose --env-file $localA --profile operations run --rm operations permissao conceder --id-tenant $tenantA --id-ambiente $ambienteA --id-usuario $idUsuarioA --codigo foundation.context.read
+```
+
+Esperado: JSON com `"operacao":"ConcederPermissao"` e `"resultado":"sucesso"`.
+
+**8. Ativar a instalação e subir a API:**
+
+```powershell
+$caminhoA = (Resolve-Path $localA).Path
+$texto = [System.IO.File]::ReadAllText($caminhoA) -replace '(?m)^EstadoTenant=Inativo', 'EstadoTenant=Ativo'
+[System.IO.File]::WriteAllText($caminhoA, $texto, (New-Object System.Text.UTF8Encoding $false))
+docker compose --project-name boilerplate-a -f $compose --env-file $localA up -d api
+foreach ($tentativa in 1..30) { try { Invoke-RestMethod "$origemA/health/ready"; break } catch { Start-Sleep -Seconds 2 } }
+```
+
+Esperado: `status` = `ready` (a API leva alguns segundos para subir).
+
+**9. Entrar no navegador** (Chrome, Edge ou Firefox atualizado):
+
+```powershell
+Start-Process "$origemA/"
+```
+
+A entrada mostra **Cliente A (Exemplo Local)**. Entre com **`acesso@example.invalid`** e a senha
+do passo 6 — não com o login de infraestrutura. Esperado: a tela "Meu acesso" com a conta
+(Teste A), a empresa, "Sessão válida até HH:MM, ou após 30 min sem uso" (com a data quando a
+validade cai em outro dia) e a permissão "Consultar o próprio contexto de acesso —
+`foundation.context.read`". **Sair** volta à entrada. Fim do caminho SC-001.
+
+**10. Se a senha não for aceita**: a tela diz só "Email ou senha inválidos." (de propósito).
+Confira o email e o Caps Lock. Cinco senhas erradas bloqueiam a conta por 15 minutos, e o login
+aceita cinco tentativas por minuto (acima disso, espere um minuto). Em vez de insistir, redefina
+a senha (mesmo cuidado do passo 6; a redefinição também desfaz o bloqueio) e entre de novo:
+
+```powershell
+docker compose --project-name boilerplate-a -f $compose --env-file $localA --profile operations run --rm operations conta redefinir-senha --id-tenant $tenantA --id-ambiente $ambienteA --id-usuario $idUsuarioA
+```
+
+Para encerrar: `docker compose --project-name boilerplate-a -f $compose --env-file $localA down`
+(acrescente `--volumes` para apagar também o banco).
 
 ## 1. Pré-requisitos e regressão L1 disponível
 
@@ -46,6 +195,13 @@ O `nuget.config` da raiz limpa origens herdadas da máquina e usa somente `nuget
 (Central Package Management exige origem única, `NU1507`).
 
 ## 2. Preparação L2 (arquivos privados A/B)
+
+> Só quer A funcionando no navegador? Use o [Caminho SC-001](#caminho-sc-001-do-clone-limpo-à-tela-autenticada-só-a-instalação-a).
+> Esta seção e as §3–§4 cobrem A e B juntas. A primeira ação é o item 2 (copiar e preencher
+> os arquivos privados); os itens 1 e 3–5 são contexto, sem ação. Os segredos de
+> infraestrutura são valores que você inventa (só letras e dígitos); `LOGIN_OPERADOR_ACESSO`
+> é um nome novo (`^[a-z][a-z0-9_]{0,62}$`, diferente das roles), ex.:
+> `appdb_cliente_a_op_<nome>`. Nenhum deles serve para entrar na interface.
 
 1. P0 de [plan.md](plan.md) está aplicado: `infra/docker/init-db.sh` cria
    `<BANCO_APP>_owner`, `<BANCO_APP>_runtime`, o grupo `<BANCO_APP>_operador` e o
@@ -378,9 +534,10 @@ Cookies não são isolados por porta: use uma instalação por perfil de navegad
 
 ## 9. L3 — interface servida pela API (caminho SC-001)
 
-Seguir §2–§4 para a instalação A (arquivos privados, bancos do zero, migration inicial
-única — regenerada na L3 —, conta com `foundation.context.read`, API iniciada) com a
-L2.1 aceita (§7.1). Depois:
+O caminho cronometrado do SC-001 é o [Caminho SC-001](#caminho-sc-001-do-clone-limpo-à-tela-autenticada-só-a-instalação-a)
+no início deste guia (passos 1–9). Esta seção é a referência equivalente para quem já
+preparou A pelas §2–§4 (arquivos privados, bancos do zero, migration inicial única —
+regenerada na L3 —, conta com `foundation.context.read`, API iniciada). Depois:
 
 ```powershell
 Invoke-RestMethod "$origemA/api/v1/tenant"                 # id, displayName, buildId
@@ -390,11 +547,12 @@ Start-Process "$origemA/"
 
 Esperado: `GET /api/v1/tenant` devolve id/nome de A e um `buildId` de 32 hex, sem
 `X-Tenant-Id`; `/contexto` devolve a página com CSP e `Cache-Control: no-store`. No
-navegador: `/` leva à entrada com o nome da empresa A; entrar com a conta da §4 leva à
+navegador: `/` leva à entrada com o nome da empresa A; entrar com o **email e a senha da
+conta criada na §4** (não com `LOGIN_OPERADOR_ACESSO`) leva à
 tela de contexto com conta, empresa, validade da sessão (“Sessão válida até HH:MM, ou
-após 30 min sem uso”) e a permissão com descrição e código (“Consultar o próprio contexto
-de acesso — `foundation.context.read`”);
-Sair volta à entrada. Este é o caminho cronometrado do SC-001.
+após 30 min sem uso”, com a data quando a validade cai em outro dia) e a permissão com
+descrição e código (“Consultar o próprio contexto de acesso — `foundation.context.read`”);
+Sair volta à entrada.
 
 Verificações rápidas (devem falhar do jeito descrito, nunca devolver a interface):
 

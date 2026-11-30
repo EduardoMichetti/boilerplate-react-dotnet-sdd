@@ -86,6 +86,8 @@ O [nuget.config](nuget.config) da raiz limpa as origens herdadas da máquina (`<
 
 ## 🐳 Execução local com Docker Compose (instalações A e B)
 
+> **Primeira vez?** Para ver a aplicação funcionando no navegador (só a instalação A, sem .NET nem Node), siga o [Caminho SC-001 do quickstart](specs/001-fullstack-foundation/quickstart.md#caminho-sc-001-do-clone-limpo-à-tela-autenticada-só-a-instalação-a): 10 passos copiáveis, sem editar arquivos à mão. Esta seção é a referência completa A/B.
+
 Cada instalação é um **projeto Compose** (`--project-name`) com um **env privado** próprio. Volumes e redes são nomeados por projeto; não há `container_name` global.
 
 ### 1. Variáveis privadas (`.env.local`)
