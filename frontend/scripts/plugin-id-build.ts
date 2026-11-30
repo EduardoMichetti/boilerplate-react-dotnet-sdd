@@ -17,24 +17,24 @@ const ENTRADAS_FIXAS = ['index.html', 'package-lock.json', 'vite.config.ts'] as 
  * ambiente.
  */
 export function calcularIdBuild(raiz: string): string {
-  const arquivosSrc = readdirSync(join(raiz, 'src'), { recursive: true, withFileTypes: true })
-    .filter((entrada) => entrada.isFile())
-    .map((entrada) => relative(raiz, join(entrada.parentPath, entrada.name)));
+    const arquivosSrc = readdirSync(join(raiz, 'src'), { recursive: true, withFileTypes: true })
+        .filter((entrada) => entrada.isFile())
+        .map((entrada) => relative(raiz, join(entrada.parentPath, entrada.name)));
 
-  const caminhos = [...ENTRADAS_FIXAS, ...arquivosSrc]
-    .map((caminho) => caminho.split(sep).join('/'))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const caminhos = [...ENTRADAS_FIXAS, ...arquivosSrc]
+        .map((caminho) => caminho.split(sep).join('/'))
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
-  const hash = createHash('sha256');
-  for (const caminho of caminhos) {
-    const conteudo = readFileSync(join(raiz, caminho)).toString('utf8').replace(/\r\n/g, '\n');
-    hash.update(caminho);
-    hash.update('\0');
-    hash.update(conteudo);
-    hash.update('\0');
-  }
+    const hash = createHash('sha256');
+    for (const caminho of caminhos) {
+        const conteudo = readFileSync(join(raiz, caminho)).toString('utf8').replace(/\r\n/g, '\n');
+        hash.update(caminho);
+        hash.update('\0');
+        hash.update(conteudo);
+        hash.update('\0');
+    }
 
-  return hash.digest('hex').slice(0, 32);
+    return hash.digest('hex').slice(0, 32);
 }
 
 /**
@@ -42,16 +42,16 @@ export function calcularIdBuild(raiz: string): string {
  * global `__ID_BUILD__` e, no build, grava-o em `dist/.vite/id-build.txt`.
  */
 export function pluginIdBuild(): Plugin {
-  let idBuild = '';
+    let idBuild = '';
 
-  return {
-    name: 'bps-id-build',
-    config(configuracao) {
-      idBuild = calcularIdBuild(configuracao.root ?? process.cwd());
-      return { define: { __ID_BUILD__: JSON.stringify(idBuild) } };
-    },
-    generateBundle() {
-      this.emitFile({ type: 'asset', fileName: ARQUIVO_ID_BUILD, source: idBuild });
-    },
-  };
+    return {
+        name: 'bps-id-build',
+        config(configuracao) {
+            idBuild = calcularIdBuild(configuracao.root ?? process.cwd());
+            return { define: { __ID_BUILD__: JSON.stringify(idBuild) } };
+        },
+        generateBundle() {
+            this.emitFile({ type: 'asset', fileName: ARQUIVO_ID_BUILD, source: idBuild });
+        },
+    };
 }
