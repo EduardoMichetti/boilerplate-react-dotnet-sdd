@@ -8,15 +8,15 @@ import { pluginIdBuild } from './scripts/plugin-id-build.ts';
 const origemApi = process.env.ORIGEM_API_DESENVOLVIMENTO ?? 'http://localhost:8080';
 
 export default defineConfig({
-  plugins: [pluginIdBuild(), react(), tailwindcss()],
-  build: {
-    manifest: true,
-  },
-  server: {
-    proxy: {
-      '/api': origemApi,
-      '/openapi': origemApi,
-      '/health': origemApi,
+    plugins: [pluginIdBuild(), react(), tailwindcss()],
+    build: {
+        manifest: true,
     },
-  },
+    server: {
+        proxy: {
+            '/api': origemApi,
+            '/openapi': origemApi,
+            '/health': origemApi,
+        },
+    },
 });

@@ -21,6 +21,7 @@ const NOMES_PERMITIDOS = new Set([
     'screens',
     'session',
     'shell',
+    'support',
     'styles',
     'update',
 ]);

@@ -49,6 +49,14 @@ export default defineConfig(
         },
     },
     {
+        // E2E: as guardas leem o armazenamento do navegador para provar que está vazio (NFR-012).
+        files: ['e2e/**/*.ts'],
+        rules: {
+            'no-restricted-globals': 'off',
+            'no-restricted-properties': 'off',
+        },
+    },
+    {
         files: ['**/*.js'],
         extends: [tseslint.configs.disableTypeChecked],
     },

@@ -67,7 +67,7 @@ servicosColecao.AddOptions<OpcoesOperacaoAcesso>()
 servicosColecao.AddSingleton<IValidateOptions<OpcoesOperacaoAcesso>, ValidadorOpcoesOperacaoAcesso>();
 
 servicosColecao.AddSingleton(TimeProvider.System);
-servicosColecao.AddSingleton<IProvedorSenha, LeitorSenhaConsole>();
+servicosColecao.AddSingleton<IProvedorSenha>(_ => new LeitorSenhaConsole());
 
 servicosColecao.AddMemoryCache();
 servicosColecao.AdicionarServicosHostOperacoes();
