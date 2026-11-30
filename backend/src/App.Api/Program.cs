@@ -2,11 +2,15 @@ using System.Net;
 using App.Api.Access;
 using App.Api.Diagnostics;
 using App.Api.Health;
+using App.Api.Interface;
+using App.Api.Modules;
 using App.Api.OpenApi;
+using App.Api.Tenancy;
 using App.Api.Testing;
+using App.Composition;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Platform.Application.Auditoria;
+using Platform.Application.Auditing;
 using Platform.Application.Configuration;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure;
@@ -44,7 +48,12 @@ construtor.Services.AddScoped<IRegistroUsuarioVerificado>(p => p.GetRequiredServ
 construtor.Services.AdicionarInfraestruturaAcesso();
 construtor.Services.AdicionarAutenticacaoSessao(construtor.Configuration);
 construtor.Services.AdicionarCasosUsoAcesso();
+construtor.Services.AdicionarIdentidadePublicaTenant();
+
+// Lista única de módulos (App.Composition), catálogo efetivo e validação ao iniciar o host (D27).
+construtor.Services.AdicionarComposicaoModulos();
 construtor.Services.AdicionarLimiteLogin();
+construtor.Services.AdicionarInterface();
 
 IReadOnlyList<IPAddress> proxiesConfiaveis = ConfiguracaoLimiteLogin.LerProxiesConfiaveis(construtor.Configuration);
 construtor.Services.AdicionarCabecalhosEncaminhados(proxiesConfiaveis);
@@ -56,6 +65,10 @@ construtor.Services.AdicionarOpenApiAcesso();
 
 WebApplication aplicacao = construtor.Build();
 
+// Primeiro do pipeline: CSP, nosniff e Referrer-Policy em toda resposta; no-store em /api, /openapi e /health (D26).
+aplicacao.UseMiddleware<MiddlewareCabecalhosSeguranca>();
+aplicacao.UsarSemCacheNaApi();
+
 aplicacao.UsarProblemDetailsSeguro();
 
 // Forwarded headers somente com proxies explicitamente confiáveis (G7); padrão L2: desligado.
@@ -63,6 +76,9 @@ if (proxiesConfiaveis.Count > 0)
 {
     aplicacao.UseForwardedHeaders();
 }
+
+// Arquivos da interface antes do roteamento: sem autenticação, sessão nem banco (D22).
+aplicacao.UsarArquivosInterface();
 
 aplicacao.UseRouting();
 
@@ -80,6 +96,8 @@ RouteGroupBuilder grupoV1 = aplicacao.MapGroup("/api/v1")
     .AddEndpointFilter<FiltroValidacaoRequisicao>();
 
 grupoV1.MapearEndpointsAcesso();
+grupoV1.MapearEndpointsTenant();
+grupoV1.MapearEndpointsModulos();
 
 foreach (IConfiguradorRotasTeste configurador in aplicacao.Services.GetServices<IConfiguradorRotasTeste>())
 {
@@ -118,6 +136,9 @@ aplicacao.MapGet("/health/ready", async (
 .WithDescription("Confere configuração, marcador, cadeia de migrations completa e round-trip do key ring. Não executa migrations, não autentica cookies nem consulta contas.")
 .Produces<RespostaReadiness>(StatusCodes.Status200OK, "application/json")
 .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+// Depois de todas as rotas: 404 JSON sob os prefixos reservados e fallback de navegação para index.html.
+aplicacao.MapearInterface();
 
 aplicacao.Run();
 

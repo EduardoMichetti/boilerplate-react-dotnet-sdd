@@ -1,6 +1,8 @@
 # Host operacional pontual (FR-033): sem servidor HTTP, sem SDK, sem dotnet-ef e sem credenciais.
+# Base aspnet (ADR 0005, D27): Platform.Modules referencia o framework ASP.NET Core; o host
+# continua sem Kestrel nem porta exposta.
 # Stage 1: Build
-FROM mcr.microsoft.com/dotnet/sdk:10.0.401 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
 WORKDIR /src
 
 COPY ["Directory.Build.props", "./"]
@@ -13,6 +15,10 @@ COPY ["backend/src/Platform.Application/Platform.Application.csproj", "backend/s
 COPY ["backend/src/Platform.Application/packages.lock.json", "backend/src/Platform.Application/"]
 COPY ["backend/src/Platform.Infrastructure/Platform.Infrastructure.csproj", "backend/src/Platform.Infrastructure/"]
 COPY ["backend/src/Platform.Infrastructure/packages.lock.json", "backend/src/Platform.Infrastructure/"]
+COPY ["backend/src/Platform.Modules/Platform.Modules.csproj", "backend/src/Platform.Modules/"]
+COPY ["backend/src/Platform.Modules/packages.lock.json", "backend/src/Platform.Modules/"]
+COPY ["backend/src/App.Composition/App.Composition.csproj", "backend/src/App.Composition/"]
+COPY ["backend/src/App.Composition/packages.lock.json", "backend/src/App.Composition/"]
 COPY ["backend/src/Platform.Operations/Platform.Operations.csproj", "backend/src/Platform.Operations/"]
 COPY ["backend/src/Platform.Operations/packages.lock.json", "backend/src/Platform.Operations/"]
 
@@ -21,12 +27,14 @@ RUN dotnet restore "backend/src/Platform.Operations/Platform.Operations.csproj" 
 COPY ["backend/src/Platform.Domain/", "backend/src/Platform.Domain/"]
 COPY ["backend/src/Platform.Application/", "backend/src/Platform.Application/"]
 COPY ["backend/src/Platform.Infrastructure/", "backend/src/Platform.Infrastructure/"]
+COPY ["backend/src/Platform.Modules/", "backend/src/Platform.Modules/"]
+COPY ["backend/src/App.Composition/", "backend/src/App.Composition/"]
 COPY ["backend/src/Platform.Operations/", "backend/src/Platform.Operations/"]
 
 RUN dotnet publish "backend/src/Platform.Operations/Platform.Operations.csproj" -c Release -o /app/publish --no-restore
 
-# Stage 2: Runtime .NET 10.0.12 não-root (sem ASP.NET, sem SDK)
-FROM mcr.microsoft.com/dotnet/runtime:10.0.12 AS runtime
+# Stage 2: Runtime ASP.NET Core 10.0.15 não-root (sem SDK, sem servidor HTTP iniciado)
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS runtime
 WORKDIR /app
 
 COPY --from=build /app/publish .

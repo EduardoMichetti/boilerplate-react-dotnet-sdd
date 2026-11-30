@@ -9,13 +9,17 @@
     <ProjectReference Include="..\..\src\App.Api\App.Api.csproj" />
     <ProjectReference Include="..\..\src\Platform.Infrastructure\Platform.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Platform.Operations\Platform.Operations.csproj" />
+    <!-- SC-004 (T197): o módulo sintético só é referenciado aqui, nunca por backend/src. -->
+    <ProjectReference Include="..\Modules\Teste.ModuloSintetico\Teste.ModuloSintetico.csproj" />
+    <ProjectReference Include="..\Modules\Teste.ModuloSintetico.Contracts\Teste.ModuloSintetico.Contracts.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\Comum\RelogioControlavel.cs" Link="Comum\RelogioControlavel.cs" />
-    <Compile Include="..\Comum\CertificadoTeste.cs" Link="Comum\CertificadoTeste.cs" />
+    <Compile Include="..\Common\RelogioControlavel.cs" Link="Common\RelogioControlavel.cs" />
+    <Compile Include="..\Common\CertificadoTeste.cs" Link="Common\CertificadoTeste.cs" />
+    <Compile Include="..\Common\BuildInterfaceSintetico.cs" Link="Common\BuildInterfaceSintetico.cs" />
   </ItemGroup>
 </Project>

@@ -17,7 +17,7 @@ namespace Platform.Infrastructure.Persistence.TenantAccess.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -211,7 +211,7 @@ namespace Platform.Infrastructure.Persistence.TenantAccess.Migrations
 
                             t.HasCheckConstraint("ck_permissoes_usuario_auditoria_criacao", "(\"TipoAutorCriacao\" = 'Anonimo') = (\"AutorCriacao\" IS NULL)");
 
-                            t.HasCheckConstraint("ck_permissoes_usuario_codigo_permissao", "\"CodigoPermissao\" ~ '^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*)+$' AND char_length(\"CodigoPermissao\") <= 128");
+                            t.HasCheckConstraint("ck_permissoes_usuario_codigo_permissao", "\"CodigoPermissao\" ~ '^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9]*)+$' AND char_length(\"CodigoPermissao\") <= 128");
 
                             t.HasCheckConstraint("ck_permissoes_usuario_imutavel", "\"AlteradoEm\" IS NULL AND \"TipoAutorAlteracao\" IS NULL AND \"AutorAlteracao\" IS NULL AND \"IdOperacaoAlteracao\" IS NULL");
 

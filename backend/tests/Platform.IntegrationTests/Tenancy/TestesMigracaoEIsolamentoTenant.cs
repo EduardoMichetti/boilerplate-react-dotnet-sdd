@@ -9,7 +9,7 @@ using Platform.Infrastructure.Persistence.DesignTime;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Suporte;
+using Platform.IntegrationTests.Support;
 using Xunit;
 
 /// <summary>
@@ -21,7 +21,9 @@ public sealed class TestesMigracaoEIsolamentoTenant(FixtureInstalacaoPostgres fi
 {
     private const string IdMigracaoFutura = "29991231000000_MigracaoDeVersaoFutura";
 
-    private const string IdMigracaoInicialL2 = "20261108234429_EsquemaInicialAcessoTenant";
+    /// <summary>Migrations iniciais já regeneradas: a da L2 (D32, na L2.1) e a da L2.1 (T194, CHECK com hífen na L3).</summary>
+    public static TheoryData<string> MigracoesIniciaisAntigas =>
+        ["20261108234429_EsquemaInicialAcessoTenant", "20261124185836_EsquemaInicialAcessoTenant"];
 
     [Fact]
     public async Task BancoVazio_RejeitaPreflightSemAprovacao()
@@ -112,19 +114,20 @@ public sealed class TestesMigracaoEIsolamentoTenant(FixtureInstalacaoPostgres fi
         }
     }
 
-    [Fact]
-    public async Task HistoricoL2_MigrationInicialAntiga_RecusadoPeloToolingEPelaReadiness()
+    [Theory]
+    [MemberData(nameof(MigracoesIniciaisAntigas))]
+    public async Task HistoricoComMigrationInicialAntiga_RecusadoPeloToolingEPelaReadiness(string idMigracaoAntiga)
     {
-        // D32: a L2.1 regenera a migration inicial; um banco criado na L2 guarda o ID antigo e
-        // deve ser recriado do zero, nunca migrado.
+        // D32/T194: a migration inicial única é regenerada (L2.1 e L3); um banco criado antes guarda o
+        // ID antigo e deve ser recriado do zero, nunca migrado.
         await BancoTeste.MigrarAsync(fixture.TenantA, tokenCancelamento: TestContext.Current.CancellationToken);
         string idAtual = Assert.Single(AcessoTenantDbContextFactory.CadeiaConhecida());
-        Assert.NotEqual(IdMigracaoInicialL2, idAtual);
+        Assert.NotEqual(idMigracaoAntiga, idAtual);
         Assert.EndsWith("_EsquemaInicialAcessoTenant", idAtual, StringComparison.Ordinal);
 
         await ExecutarOwnerAsync(
             fixture.TenantA,
-            $"UPDATE foundation.\"__EFMigrationsHistory\" SET \"MigrationId\" = '{IdMigracaoInicialL2}' WHERE \"MigrationId\" = '{idAtual}'");
+            $"UPDATE foundation.\"__EFMigrationsHistory\" SET \"MigrationId\" = '{idMigracaoAntiga}' WHERE \"MigrationId\" = '{idAtual}'");
         try
         {
             OpcoesPreflightMigracao opcoes = Opcoes(fixture.TenantA.StringConexaoProprietario, fixture.TenantA.IdTenant, fixture.TenantA.IdAmbiente, "false");
@@ -140,7 +143,7 @@ public sealed class TestesMigracaoEIsolamentoTenant(FixtureInstalacaoPostgres fi
         {
             await ExecutarOwnerAsync(
                 fixture.TenantA,
-                $"UPDATE foundation.\"__EFMigrationsHistory\" SET \"MigrationId\" = '{idAtual}' WHERE \"MigrationId\" = '{IdMigracaoInicialL2}'");
+                $"UPDATE foundation.\"__EFMigrationsHistory\" SET \"MigrationId\" = '{idAtual}' WHERE \"MigrationId\" = '{idMigracaoAntiga}'");
         }
     }
 

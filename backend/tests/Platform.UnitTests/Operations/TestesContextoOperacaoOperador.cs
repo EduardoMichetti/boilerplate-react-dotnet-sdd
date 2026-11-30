@@ -1,8 +1,8 @@
 namespace Platform.UnitTests.Operations;
 
 using Microsoft.Extensions.DependencyInjection;
-using Platform.Application.Auditoria;
-using Platform.Domain.Auditoria;
+using Platform.Application.Auditing;
+using Platform.Domain.Auditing;
 using Platform.Operations;
 using Xunit;
 

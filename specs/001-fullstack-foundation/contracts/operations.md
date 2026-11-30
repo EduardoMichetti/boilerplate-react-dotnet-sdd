@@ -26,7 +26,7 @@ Erro de configuração tem diagnóstico seguro, sem imprimir valores privados.
 
 ## 2. EF CLI — contrato existente L1, reutilizado em L2
 
-Ferramenta local `dotnet-ef 10.0.12`; contexto `AcessoTenantDbContext`,
+Ferramenta local `dotnet-ef 10.0.15`; contexto `AcessoTenantDbContext`,
 project `Platform.Infrastructure`, startup técnico `App.Api`.
 Argumentos após `--`: `--tenant-id UUID --environment-id UUID`.
 Os nomes desses argumentos existentes não mudam com a nomenclatura interna.
@@ -295,7 +295,10 @@ migrations nem cria banco/roles. Comandos disponíveis:
 
 Invocação (instalação A; ver [README](../../../README.md#3-contas-e-permissões-pelo-host-operacional-perfil-operations)):
 `docker compose --project-name boilerplate-a -f infra/compose.yaml --env-file infra/.env.local --profile operations run --rm operations <comando>`.
-`conta criar` e `conta redefinir-senha` exigem terminal interativo (TTY) para o prompt sem eco.
+`conta criar` e `conta redefinir-senha` leem a senha por prompt sem eco em terminal interativo (TTY).
+Com a entrada padrão redirecionada (`Console.IsInputRedirected`, G32 — roteiro automatizado
+do SC-001/E2E), leem **duas linhas da entrada padrão** (senha e confirmação), sem eco e sem
+gravar em stdout; o roteiro gera senhas sintéticas em memória e as envia por pipe.
 
 ```text
 conta criar --id-tenant UUID --id-ambiente UUID --email EMAIL --nome-exibicao NOME
@@ -310,8 +313,9 @@ sessao limpar --id-tenant UUID --id-ambiente UUID
 
 UUIDs não vazios; parâmetros desconhecidos/duplicados falham. Conta é sempre local.
 `criar` usa UserManager e não concede permissão automaticamente. A senha e sua
-confirmação são lidas por prompt sem eco; nunca argumento/env de linha de comando,
-stdout, arquivo versionado ou exemplo com senha pronta.
+confirmação são lidas por prompt sem eco ou, com entrada redirecionada, por duas linhas da
+entrada padrão (G32); nunca argumento/env de linha de comando, arquivo, stdout, arquivo
+versionado ou exemplo com senha pronta.
 Testes exercitam o caso de uso com entrada sintética, sem depender de console interativo.
 
 Preflight exige configuração/argumentos/marcador/versão/papel correspondentes.
@@ -405,6 +409,12 @@ L2 prepara as verificações de epoch e persistência de chaves, mas não execut
 
 Alvo L3. As cinco rotas L2 e a ordem G2 (§4) permanecem; mudanças abaixo são aditivas.
 
+**Versão do contrato por promoção (G33)**: `contracts/openapi.json` é promovido junto de
+cada rota/campo L3, e cada promoção aditiva incrementa a versão menor — o primeiro bloco
+a entrar (Q1, `/tenant`, por padrão) publica **2.2.0** e o seguinte (Q2, `modules` e
+`permissionDetails`) **2.3.0**. O teste de contrato compara a `info.version` servida em
+`/openapi/v1.json` com a do arquivo.
+
 ### `GET /api/v1/tenant` — identidade pública da instalação
 
 | Item | Regra |
@@ -487,7 +497,7 @@ os cabeçalhos acima só são verificados na interface servida pela API.
 ## 9. Composição de módulos
 
 Seleção em compilação: o produto inclui um módulo referenciando seus projetos e
-adicionando-o à lista de `App.Composicao`; omitir é remover a referência. Sem ativação
+adicionando-o à lista de `App.Composition`; omitir é remover a referência. Sem ativação
 por configuração. `App.Api` e `Platform.Operations` validam a composição na
 inicialização; falha encerra o processo com exit code não zero e diagnóstico seguro
 contendo somente o código abaixo e ids declarados (nunca stack ou configuração).
@@ -501,15 +511,14 @@ contendo somente o código abaixo e ids declarados (nunca stack ou configuraçã
 | `PERMISSAO_PREFIXO_INVALIDO` | permissão sem prefixo `<id>.` ou fora do formato |
 | `PERMISSAO_DUPLICADA` | código repetido no catálogo efetivo |
 | `PERMISSAO_DESCRICAO_INVALIDA` | descrição pt-BR ausente, vazia, >200 caracteres, com espaços nas pontas ou caracteres de controle (fundação ou módulo, D34) |
-| `PERMISSAO_DESCRICAO_INVALIDA` | descrição pt-BR ausente, vazia, >200 caracteres, com espaços nas pontas ou caracteres de controle (fundação ou módulo, D34) |
 | `CONTRATO_INVALIDO` | id de contrato fora de `<id>.<nome>` ou versão maior < 1 |
 | `CONTRATO_DUPLICADO` | id de contrato publicado por mais de um módulo |
 | `DEPENDENCIA_NAO_ATENDIDA` | contrato exigido ausente ou com versão maior diferente |
 | `DEPENDENCIA_CICLICA` | ciclo entre módulos, inclusive auto-dependência |
 
 Testes de arquitetura (bloqueantes) cobrem cada código com declarações sintéticas e
-verificam referências: implementação de módulo só referencia `Platform.Modulos`,
-`Platform.Application`, `Platform.Domain` e `*.Contratos` de outros módulos; projetos de
+verificam referências: implementação de módulo só referencia `Platform.Modules`,
+`Platform.Application`, `Platform.Domain` e `*.Contracts` de outros módulos; projetos de
 `backend/src/**` não referenciam nenhum módulo de `backend/tests/**`;
 `Platform.Operations` não inicia servidor HTTP.
 

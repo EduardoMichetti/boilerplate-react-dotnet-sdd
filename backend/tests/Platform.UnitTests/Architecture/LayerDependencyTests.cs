@@ -106,7 +106,9 @@ public sealed class LayerDependencyTests
             Path.Combine(CaminhoRaizBackend, "src", "Platform.Application", "Platform.Application.csproj"),
             Path.Combine(CaminhoRaizBackend, "src", "Platform.Infrastructure", "Platform.Infrastructure.csproj"),
             Path.Combine(CaminhoRaizBackend, "src", "App.Api", "App.Api.csproj"),
-            Path.Combine(CaminhoRaizBackend, "src", "Platform.Operations", "Platform.Operations.csproj")
+            Path.Combine(CaminhoRaizBackend, "src", "Platform.Operations", "Platform.Operations.csproj"),
+            Path.Combine(CaminhoRaizBackend, "src", "Platform.Modules", "Platform.Modules.csproj"),
+            Path.Combine(CaminhoRaizBackend, "src", "App.Composition", "App.Composition.csproj"),
         ];
 
         foreach (string caminho in caminhosProjetos)
@@ -129,6 +131,10 @@ public sealed class LayerDependencyTests
         Assert.True(grafo["App.Api"].Contains("Platform.Application") && grafo["App.Api"].Contains("Platform.Infrastructure"), "App.Api referencia Application e Infrastructure.");
         Assert.False(grafo.Values.Any(r => r.Contains("Platform.Operations")), "Nenhum projeto de produção referencia Platform.Operations.");
         Assert.False(grafo["Platform.Operations"].Contains("App.Api"), "Platform.Operations não referencia App.Api.");
+        Assert.False(
+            grafo["Platform.Modules"].Contains("App.Api") || grafo["Platform.Modules"].Contains("App.Composition"),
+            "Platform.Modules não referencia App.Api nem App.Composition.");
+        Assert.False(grafo.Values.Any(r => r.Contains("App.Api")), "Nenhum projeto de produção referencia App.Api.");
 
         HashSet<string> visitados = [];
         HashSet<string> pilhaRecursao = [];
@@ -140,7 +146,7 @@ public sealed class LayerDependencyTests
     }
 
     [Fact]
-    public void PlatformOperations_ReferenciaSomenteApplicationEInfrastructureSemServidorHttp()
+    public void PlatformOperations_ReferenciaSomenteApplicationInfrastructureEComposicao()
     {
         string caminhoCsproj = Path.Combine(CaminhoRaizBackend, "src", "Platform.Operations", "Platform.Operations.csproj");
         XDocument documento = XDocument.Load(caminhoCsproj);
@@ -152,16 +158,12 @@ public sealed class LayerDependencyTests
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(["Platform.Application", "Platform.Infrastructure"], projetos);
 
-        foreach (string? pacote in documento.Descendants("PackageReference").Select(p => p.Attribute("Include")?.Value))
-        {
-            Assert.DoesNotContain("Microsoft.AspNetCore", pacote, StringComparison.OrdinalIgnoreCase);
-        }
-
-        Assert.DoesNotContain(
-            documento.Descendants("FrameworkReference"),
-            f => string.Equals(f.Attribute("Include")?.Value, "Microsoft.AspNetCore.App", StringComparison.OrdinalIgnoreCase));
+        // L3 (T185, ADR 0005): o framework ASP.NET Core chega por Platform.Modules (via App.Composition); a
+        // regra L2 "nenhum pacote Microsoft.AspNetCore.*" deu lugar à varredura textual "sem servidor HTTP"
+        // de TestesArquiteturaModulos.
+        Assert.Equal(["App.Composition", "Platform.Application", "Platform.Infrastructure"], projetos);
+        Assert.Empty(documento.Descendants("FrameworkReference"));
     }
 
     [Fact]

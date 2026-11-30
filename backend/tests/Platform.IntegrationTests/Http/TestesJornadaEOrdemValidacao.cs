@@ -4,7 +4,7 @@ using System.Net;
 using System.Text.Json;
 using Platform.Domain.Tenancy;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
+using Platform.IntegrationTests.Http.Support;
 using Xunit;
 
 /// <summary>

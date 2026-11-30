@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.Json;
-using Platform.Application.Access.Contratos;
-using Platform.Application.Validacao;
+using Platform.Application.Access.Contracts;
+using Platform.Application.Validation;
 
 namespace App.Api.Diagnostics;
 

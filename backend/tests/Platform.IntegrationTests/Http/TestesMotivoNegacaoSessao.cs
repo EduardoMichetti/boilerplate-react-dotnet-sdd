@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
+using Platform.IntegrationTests.Http.Support;
 using Xunit;
 
 /// <summary>

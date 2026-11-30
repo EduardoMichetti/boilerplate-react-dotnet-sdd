@@ -1,7 +1,7 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.401
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404
 
-# Instalar a ferramenta dotnet-ef na versão exata 10.0.12 para operações pontuais de migração
-RUN dotnet tool install --global dotnet-ef --version 10.0.12
+# Instalar a ferramenta dotnet-ef na versão exata 10.0.15 para operações pontuais de migração
+RUN dotnet tool install --global dotnet-ef --version 10.0.15
 ENV PATH="$PATH:/root/.dotnet/tools"
 
 WORKDIR /src
@@ -18,6 +18,11 @@ COPY ["backend/src/Platform.Application/Platform.Application.csproj", "backend/s
 COPY ["backend/src/Platform.Application/packages.lock.json", "backend/src/Platform.Application/"]
 COPY ["backend/src/Platform.Infrastructure/Platform.Infrastructure.csproj", "backend/src/Platform.Infrastructure/"]
 COPY ["backend/src/Platform.Infrastructure/packages.lock.json", "backend/src/Platform.Infrastructure/"]
+# Composição de módulos (Q0): o startup-project App.Api referencia App.Composition → Platform.Modules.
+COPY ["backend/src/Platform.Modules/Platform.Modules.csproj", "backend/src/Platform.Modules/"]
+COPY ["backend/src/Platform.Modules/packages.lock.json", "backend/src/Platform.Modules/"]
+COPY ["backend/src/App.Composition/App.Composition.csproj", "backend/src/App.Composition/"]
+COPY ["backend/src/App.Composition/packages.lock.json", "backend/src/App.Composition/"]
 COPY ["backend/src/App.Api/App.Api.csproj", "backend/src/App.Api/"]
 COPY ["backend/src/App.Api/packages.lock.json", "backend/src/App.Api/"]
 
@@ -29,6 +34,8 @@ RUN dotnet restore "backend/src/App.Api/App.Api.csproj" --locked-mode
 COPY ["backend/src/Platform.Domain/", "backend/src/Platform.Domain/"]
 COPY ["backend/src/Platform.Application/", "backend/src/Platform.Application/"]
 COPY ["backend/src/Platform.Infrastructure/", "backend/src/Platform.Infrastructure/"]
+COPY ["backend/src/Platform.Modules/", "backend/src/Platform.Modules/"]
+COPY ["backend/src/App.Composition/", "backend/src/App.Composition/"]
 COPY ["backend/src/App.Api/", "backend/src/App.Api/"]
 
 # Pré-compilar projetos para agilizar a execução de comandos EF CLI

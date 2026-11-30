@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+/*
+ * Estilos da interface (T207): só classes, nenhuma prop `style` (CSP `style-src 'self'`, D26).
+ * Foco sempre visível e contraste AA (texto slate-900/700 sobre branco; azul 700/800 em ações).
+ */
+@layer base {
+    html {
+        @apply bg-white text-slate-900 antialiased;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-blue-700;
+    }
+}
+
+@layer components {
+    .campo {
+        @apply min-h-11 rounded border border-slate-500 bg-white px-3 py-2 text-slate-900;
+    }
+
+    .botao-primario {
+        @apply inline-flex min-h-11 items-center justify-center rounded bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-500;
+    }
+
+    .botao-secundario {
+        @apply inline-flex min-h-11 items-center justify-center rounded border border-slate-500 bg-white px-4 py-2 font-medium text-slate-900 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500;
+    }
+
+    .botao-claro {
+        @apply inline-flex min-h-11 items-center justify-center rounded bg-white px-4 py-2 font-medium text-slate-900 hover:bg-slate-100;
+    }
+
+    .botao-icone {
+        @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded px-2 text-slate-900 hover:bg-slate-100;
+    }
+
+    .link-navegacao {
+        @apply flex min-h-11 items-center gap-3 rounded px-3 py-2 text-slate-900 hover:bg-slate-200 aria-[current=page]:bg-blue-100 aria-[current=page]:font-semibold aria-[current=page]:text-blue-900;
+    }
+
+    .link {
+        @apply text-blue-800 underline hover:text-blue-900;
+    }
+}

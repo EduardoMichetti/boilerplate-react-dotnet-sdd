@@ -68,7 +68,7 @@ esgotadas, SQLSTATE 53300) em `InvalidOperationException`, que sem essa regra vi
 
 ### D3 — `Resultado<T>` próprio para falhas de negócio
 
-- Tipos em `Platform.Domain/Resultados`, sem dependências:
+- Tipos em `Platform.Domain/Results`, sem dependências:
   `Erro(Codigo, Mensagem, TipoErro)`, `TipoErro { NaoEncontrado, Conflito, RegraNegocio,
   AcessoNegado, NaoAutenticado }`, `Resultado<T>` com conversões implícitas a partir de `T` e de `Erro`,
   e `Resultado` não genérico, com a mesma API, para operações sem valor de retorno

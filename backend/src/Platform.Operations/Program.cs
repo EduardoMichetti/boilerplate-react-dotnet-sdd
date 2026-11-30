@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Platform.Application.Access.Operacoes;
-using Platform.Application.Access.Operacoes.Portas;
+using Platform.Application.Access.Operations;
+using Platform.Application.Access.Operations.Ports;
 using Platform.Application.Configuration;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure;
@@ -67,12 +67,18 @@ servicosColecao.AddOptions<OpcoesOperacaoAcesso>()
 servicosColecao.AddSingleton<IValidateOptions<OpcoesOperacaoAcesso>, ValidadorOpcoesOperacaoAcesso>();
 
 servicosColecao.AddSingleton(TimeProvider.System);
-servicosColecao.AddSingleton<IProvedorSenha, LeitorSenhaConsole>();
+servicosColecao.AddSingleton<IProvedorSenha>(_ => new LeitorSenhaConsole());
 
 servicosColecao.AddMemoryCache();
 servicosColecao.AdicionarServicosHostOperacoes();
 
 ServiceProvider provedor = servicosColecao.BuildServiceProvider();
+
+// Composição de módulos validada antes de qualquer conexão (D27, operations §9).
+if (ServicosHostOperacoes.ValidarComposicaoModulos(provedor, Console.Error) != 0)
+{
+    return 1;
+}
 
 // Validação antecipada das opções antes de conectar
 try
@@ -127,3 +133,11 @@ catch (Exception ex)
 SaidaResultadoJson.Escrever(resultado);
 return resultado.Sucesso ? 0 : 1;
 
+
+/// <summary>
+/// Ponto de entrada do host operacional. Declarado <c>internal</c> de propósito: com o framework
+/// ASP.NET Core vindo de <c>Platform.Modules</c> (ADR 0005), o gerador do SDK tornaria o
+/// <c>Program</c> de instruções de nível superior público, e ele colidiria com o <c>Program</c> da
+/// API nos projetos de teste que referenciam os dois hosts.
+/// </summary>
+internal partial class Program;

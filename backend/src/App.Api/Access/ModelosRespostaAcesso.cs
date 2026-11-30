@@ -54,10 +54,41 @@ public sealed record RespostaResumoTenant(
 /// </summary>
 /// <param name="Usuario">Identidade corrente.</param>
 /// <param name="Tenant">Instalação.</param>
-/// <param name="Permissoes">Concessões vigentes.</param>
+/// <param name="Permissoes">Concessões vigentes do catálogo efetivo, ordenadas por código.</param>
 /// <param name="VersaoAplicacao"><c>AssemblyInformationalVersion</c> do <c>App.Api</c>.</param>
+/// <param name="Modulos">Módulos compostos (sempre presente; vazio sem módulos), ordenados por id (2.3.0).</param>
+/// <param name="DetalhesPermissoes">Mesma lista de <paramref name="Permissoes"/> com a descrição pt-BR (sempre presente, 2.3.0, D34).</param>
 public sealed record RespostaContextoTenant(
     [property: JsonPropertyName("user")] RespostaUsuarioAtual Usuario,
     [property: JsonPropertyName("tenant")] RespostaResumoTenant Tenant,
     [property: JsonPropertyName("permissions")] IReadOnlyList<string> Permissoes,
-    [property: JsonPropertyName("applicationVersion")] string VersaoAplicacao);
+    [property: JsonPropertyName("applicationVersion")] string VersaoAplicacao,
+    [property: JsonPropertyName("modules")] IReadOnlyList<RespostaModulo> Modulos,
+    [property: JsonPropertyName("permissionDetails")] IReadOnlyList<RespostaDetalhePermissao> DetalhesPermissoes);
+
+/// <summary>
+/// Módulo composto anunciado em <c>/context</c>.
+/// </summary>
+/// <param name="Id">Id do módulo.</param>
+/// <param name="Contratos">Contratos publicados com a versão maior.</param>
+public sealed record RespostaModulo(
+    [property: JsonPropertyName("id"), StringLength(32, MinimumLength = 2)] string Id,
+    [property: JsonPropertyName("contracts")] IReadOnlyList<RespostaContratoModulo> Contratos);
+
+/// <summary>
+/// Contrato publicado por um módulo composto.
+/// </summary>
+/// <param name="Id">Id do contrato.</param>
+/// <param name="VersaoMaior">Versão maior (≥ 1).</param>
+public sealed record RespostaContratoModulo(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("majorVersion"), Range(1, int.MaxValue)] int VersaoMaior);
+
+/// <summary>
+/// Permissão concedida com a descrição pt-BR declarada em código (D34).
+/// </summary>
+/// <param name="Codigo">Código da permissão.</param>
+/// <param name="Descricao">Descrição pt-BR.</param>
+public sealed record RespostaDetalhePermissao(
+    [property: JsonPropertyName("code"), StringLength(128, MinimumLength = 1)] string Codigo,
+    [property: JsonPropertyName("description"), StringLength(200, MinimumLength = 1)] string Descricao);

@@ -5,19 +5,19 @@ using System.Net;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Platform.Application.Access.Operacoes;
-using Platform.Application.Access.Portas;
+using Platform.Application.Access.Operations;
+using Platform.Application.Access.Ports;
 using Platform.Application.Configuration;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Identificadores;
-using Platform.Domain.Resultados;
-using Platform.Domain.Tempo;
+using Platform.Domain.Auditing;
+using Platform.Domain.Identifiers;
+using Platform.Domain.Results;
+using Platform.Domain.Time;
 using Platform.Infrastructure.Access;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
-using Platform.IntegrationTests.Suporte;
+using Platform.IntegrationTests.Http.Support;
+using Platform.IntegrationTests.Support;
 using Xunit;
 
 /// <summary>

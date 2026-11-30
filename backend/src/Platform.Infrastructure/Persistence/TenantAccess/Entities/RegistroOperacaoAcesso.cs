@@ -1,7 +1,7 @@
 namespace Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
 using Platform.Domain.Access;
-using Platform.Domain.Tempo;
+using Platform.Domain.Time;
 
 /// <summary>
 /// Registro histórico append-only de uma operação restrita (FR-033). Não herda a base

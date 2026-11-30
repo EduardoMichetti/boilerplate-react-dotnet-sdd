@@ -1,12 +1,16 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/App.Api/App.Api.csproj" />
+    <Project Path="src/App.Composition/App.Composition.csproj" />
     <Project Path="src/Platform.Application/Platform.Application.csproj" />
     <Project Path="src/Platform.Domain/Platform.Domain.csproj" />
     <Project Path="src/Platform.Infrastructure/Platform.Infrastructure.csproj" />
+    <Project Path="src/Platform.Modules/Platform.Modules.csproj" />
     <Project Path="src/Platform.Operations/Platform.Operations.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Modules/Teste.ModuloSintetico.Contracts/Teste.ModuloSintetico.Contracts.csproj" />
+    <Project Path="tests/Modules/Teste.ModuloSintetico/Teste.ModuloSintetico.csproj" />
     <Project Path="tests/Platform.ContractTests/Platform.ContractTests.csproj" />
     <Project Path="tests/Platform.IntegrationTests/Platform.IntegrationTests.csproj" />
     <Project Path="tests/Platform.UnitTests/Platform.UnitTests.csproj" />

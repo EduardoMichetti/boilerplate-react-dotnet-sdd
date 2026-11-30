@@ -51,6 +51,11 @@ Usar referências de imagens SDK 10.0.401, ASP.NET 10.0.12, Node 24.21.0 e Postg
 18.6; verificar e registrar digests da plataforma Linux no lock de imagens antes do
 primeiro build reproduzível. Nenhum manifesto ou imagem é gerado ou baixado neste plano.
 
+> **Revisão 2026-11-25 (G36 em [tasks.md](tasks.md))**: matriz original preservada como
+> registro. Vigentes no backend: SDK-base 10.0.404; runtime, ASP.NET Core, EF Core, Identity
+> e `dotnet-ef` 10.0.15 (atualização de segurança); Npgsql/provider 10.0.4; `xunit.v3` 4.0.3;
+> Testcontainers 4.17.0; PostgreSQL 18.7. Frontend e Node: ver D24.
+
 O runner escolhido é `Microsoft.Testing.Platform`, registrado no `global.json`;
 não misturar projetos VSTest, adaptador Visual Studio ou argumentos legados de runner.
 
@@ -1073,7 +1078,10 @@ recebem 404 JSON. Em desenvolvimento, `vite dev` encaminha `/api`, `/openapi` e
 
 **Rationale**: mesma origem real sem CORS, uma stack por tenant (Constituição IV),
 cookie `__Host-` e CSRF já desenhados na L2. Arquivos com ponto (`.vite/`) são excluídos
-pelo provedor físico padrão.
+pelo provedor físico padrão. *(Corrigido em 2026-11-28, T179: o provedor físico só exclui
+arquivos cujo nome começa com ponto, não arquivos dentro de pastas com ponto — o teste
+T176 obteve 200 em `/.vite/id-build.txt`; a API bloqueia explicitamente, com 404, qualquer
+segmento de caminho com ponto inicial antes dos arquivos estáticos.)*
 
 **Alternatives considered**: Nginx/serviço estático por instalação (serviço extra e
 configuração de proxy por tenant); CDN/origem separada (CORS e cookies cross-site);
@@ -1102,6 +1110,31 @@ build (não reprodutível); limitador próprio na rota (risco baixo, NAT corpora
 poderia bloquear usuários legítimos; borda na L4).
 
 ### D24 — Stack do frontend e pins reverificados (2026-11-23)
+
+> **Revisão 2026-11-25 (G35 em [tasks.md](tasks.md))**: Node passa a **26.13.1 LTS** (`.nvmrc`
+> e imagem exatos; `engines.node` `>=26.13.1 <27`) e `@types/node` a 26.6.10; demais pins
+> inalterados e com engines compatíveis com Node 26.
+>
+> **Revisão 2026-11-25 (G36)**: `react-router` 8.5.3, `@types/react` 19.3.3, `vitest` 5.1.2 e
+> `@axe-core/playwright` 4.14.1 (patches); demais pins conferidos como os mais recentes.
+> TypeScript 7 segue bloqueado pelo peer de `typescript-eslint` 8.74.0 (`<6.1.0`).
+>
+> **Revisão 2026-11-26 ([ADR 0006](../../docs/adr/0006-stack-de-crescimento-do-frontend.md),
+> aceita; G37 em [tasks.md](tasks.md))**: pins novos na **L3** — `@tanstack/react-query`
+> 5.108.4 (dados do servidor, sobre o `ClienteApi`; ver revisão de D35),
+> `@tanstack/eslint-plugin-query` 5.108.4 (configuração recomendada; peers ESLint 10 e
+> TypeScript 6 compatíveis), `husky` 9.1.7 e `lint-staged` 17.6.2 (Node ≥22.22.1; hook
+> `pre-commit` com `prettier --write` e `eslint --fix` só nos arquivos em stage de
+> `frontend/`; `HUSKY=0` no CI e no estágio Node do `Dockerfile.api`; o CI continua sendo a
+> garantia). Padrões aprovados para o **primeiro uso** (fora da L3, cada um com aprovação
+> de instalação): uma única biblioteca de componentes sem estilo próprio (Base UI ou
+> React Aria Components, por avaliação curta com CSP, orçamento e axe bloqueantes),
+> Zustand 5.1.0 sem `persist` e tipos gerados do OpenAPI. **Gerador de tipos adiado**:
+> `openapi-typescript` 7.13.0 declara peer `typescript ^5.x` (ERESOLVE com 6.0.3, sem
+> `overrides`); na L3 os tipos da fundação ficam escritos à mão em um único arquivo de
+> `src/api/` com a versão do contrato no cabeçalho. Rejeitados: Jest, Webpack, dotenv,
+> react-select e react-toastify (injetam `<style>`, bloqueado pela CSP), Radix (sem
+> combobox), openapi-fetch (duplicaria o `ClienteApi`). Mantidos Vitest e Vite.
 
 **Decision**: pins exatos (registro npm consultado em 2026-11-23): React/DOM 19.3.1,
 React Router 8.5.2 (pacote `react-router`, modo declarativo), Vite 8.3.8,
@@ -1139,7 +1172,8 @@ já fornece Chromium e integração axe).
 > 401 deixa de descartar o estado (nova entrada no próprio local), o aviso entre abas
 > passa a ser só de logout explícito e o marcador em `sessionStorage` é removido.
 > Permanecem: sem biblioteca de estado, `ClienteApi` sobre `fetch`, sem retentativa
-> automática, revalidação por eventos e comparação de `buildId`.
+> automática, revalidação por eventos e comparação de `buildId`. *(2026-11-26: “sem
+> biblioteca de consultas” revisto pela ADR 0006 — ver a revisão de D35.)*
 
 **Decision**: sem biblioteca de estado/consultas. `ClienteApi` sobre `fetch`
 (`credentials: 'same-origin'`, `X-Tenant-Id`, CSRF, parse de Problem Details para
@@ -1182,15 +1216,15 @@ depende de HTTPS publicado (L4).
 
 ### D27 — Composição de módulos em compilação e catálogo efetivo
 
-**Decision**: projeto `Platform.Modulos` (abstração `IModulo`, `DeclaracaoModulo`,
+**Decision**: projeto `Platform.Modules` (abstração `IModulo`, `DeclaracaoModulo`,
 `ContratoModulo`, `DependenciaContrato`, `ValidadorComposicaoModulos`,
 `CatalogoPermissoesEfetivo : ICatalogoPermissoes`, `ExcecaoComposicaoModulos`,
-contrato `foundation.autorizacao` v1) e projeto `App.Composicao` com a lista única de
+contrato `foundation.autorizacao` v1) e projeto `App.Composition` com a lista única de
 módulos (vazia na base). `App.Api` e `Platform.Operations` registram os módulos por
-`App.Composicao`; a validação roda após o `Build()` e falha a inicialização. Cada módulo
-= `<Modulo>.Contratos` (declaração estática e contratos) + `<Modulo>` (implementação).
+`App.Composition`; a validação roda após o `Build()` e falha a inicialização. Cada módulo
+= `<Modulo>.Contracts` (declaração estática e contratos) + `<Modulo>` (implementação).
 Endpoints em `/api/v1/modules/{idModulo}/…`, fora da descrição OpenAPI. Imagem
-`operations` passa à base `aspnet:10.0.12` porque `Platform.Modulos` referencia o
+`operations` passa à base `aspnet:10.0.12` porque `Platform.Modules` referencia o
 framework ASP.NET Core; o host continua sem Kestrel (teste de arquitetura).
 
 **Rationale**: uma única lista garante o mesmo catálogo de permissões na API e no
@@ -1232,7 +1266,7 @@ apagar concessões ao omitir módulo (vedado pela spec).
 `/openapi/v1.json` servido nas variantes sem/com módulo (igualdade após normalização).
 Contratos de módulo ficam em `contracts/openapi.json` dentro da pasta do módulo.
 Módulo sintético em `backend/tests/Modules/Teste.ModuloSintetico` e
-`Teste.ModuloSintetico.Contratos`: id `teste-sintetico`, permissão
+`Teste.ModuloSintetico.Contracts`: id `teste-sintetico`, permissão
 `teste-sintetico.eco.ler`, dependência de `foundation.autorizacao` v1, operação
 `GET /api/v1/modules/teste-sintetico/eco`. Registrado somente pela fábrica de testes.
 “Solução e imagem distribuídas” = projetos de `backend/src/**`, saída de
@@ -1292,6 +1326,31 @@ tabela de descrições na interface (vedado pela spec); tabela no banco (dado de
 ficaria órfão ao omitir módulo).
 
 ### D35 — Nova entrada no próprio local e estado preservado (revisa D25)
+
+> **Revisão 2026-11-26 ([ADR 0006 §1](../../docs/adr/0006-stack-de-crescimento-do-frontend.md#1-tanstack-query-para-dados-do-servidor-l3),
+> aceita; G37)**: TanStack Query 5.108.4 deixa de ser alternativa rejeitada e entra na L3
+> **sobre** o `ClienteApi`, que continua o transporte e mantém a fila de reautenticação
+> abaixo (para a Query, uma leitura que aguarda a nova entrada é só uma promise pendente).
+> `QueryClient` único por aba, criado no provedor da aplicação: `retry: false` em
+> consultas e mutações (falha na tela com "Tentar novamente" manual; gravação nunca
+> repetida; `ErroGravacaoNaoEnviada` chega como erro da mutação);
+> `refetchOnWindowFocus`, `refetchOnReconnect` e `refetchInterval` desligados (a
+> revalidação por evento continua do provedor de sessão, D36, que após revalidar `/me`
+> invalida as consultas ativas com `invalidateQueries`); sem persistência
+> (`persistQueryClient` vedado, D36); troca de conta, "Sair" e logout por outra aba
+> chamam `queryClient.clear()` junto do descarte de estado. Chaves começam pelo dono
+> (`['foundation', 'context']`, `['<id-modulo>', …]`). Fronteira: `/tenant` e `/me`
+> continuam no provedor (comandam as transições da máquina de estados); `/context` e toda
+> leitura de módulo passam pela Query. Consequência na máquina de estados (data-model §9,
+> ajustada em 2026-11-26): `autenticado`/`semPermissaoContexto` passam a ser distinguidos pelo
+> resultado da consulta `['foundation', 'context']` (200 ou 403), sem mudar o
+> comportamento observável de ui.md; 401 e 409 `TENANT_UNAVAILABLE` em qualquer chamada
+> continuam levando o provedor a `reautenticando` e `empresaIndisponivel` pelo
+> `ClienteApi`. A preservação do estado local pela árvore montada
+> sob `hidden` + `inert`, o `<dialog>` nativo e a ausência de biblioteca de estado global
+> e de modal não mudam; com a casca (D39), a árvore escondida é a casca inteira. Custo:
+> ~13 KB gzip no carregamento inicial (NFR-013). O texto abaixo permanece como registro
+> da decisão de 2026-11-24.
 
 **Decision**: continua **sem biblioteca de estado/consultas**. A preservação usa o
 próprio React:
@@ -1400,9 +1459,71 @@ digitaria a senha de novo e substituiria a sessão da outra aba); repetir o logi
 credenciais digitadas (credencial mantida em memória além do envio e reenvio automático
 vedado por FR-004).
 
+### D39 — Casca autenticada e módulos no frontend (2026-11-26)
+
+Base: [ADR 0007](../../docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md), aceita
+em 2026-11-26 (G37), e clarificação de 2026-11-26 da [spec](spec.md).
+
+**Decision**:
+- **Casca na L3**: toda tela autenticada é renderizada dentro de uma casca da fundação —
+  `<header>` com nome da empresa (`/tenant`), nome do usuário (`/me`) e **Sair** (sai da
+  tela de contexto; comportamento de logout inalterado, D36); `<nav aria-label="Principal">`
+  com um único item, "Meu acesso" → `/contexto`, `aria-current="page"` no ativo,
+  responsiva em três faixas do Tailwind sem biblioteca (G38, 2026-11-27): ≥ `lg` lateral
+  expandida, `md`–`lg` trilho com ícones SVG próprios e "Expandir menu", < `md` botão
+  "Menu" no cabeçalho abrindo um painel abaixo da barra (empurra o conteúdo, sem foco
+  preso; Esc fecha), estados só em memória; `<main>` com o
+  `<Outlet>` do React Router; link "Pular para o conteúdo" como primeiro elemento focável
+  (WCAG 2.4.1). `AreaProtegida` (`hidden` + `inert`, D35) envolve a casca **inteira**, de
+  modo que todo módulo herda a nova entrada sem código próprio. Estados: Contexto e Sem
+  permissão de contexto dentro da casca; Empresa indisponível com cabeçalho e sem
+  navegação; Página não encontrada dentro da casca com sessão e fora sem sessão (link
+  para `/entrar`); Carregando, Indisponível, Entrada e Saída por outra aba fora; Nova
+  versão sobreposta. Rotas da L3 inalteradas (`/` → `/contexto`; após login, `/contexto`).
+  **No código** (decisão do mantenedor, 2026-11-26): a casca é o componente
+  `LayoutPrincipal` em `frontend/src/app/shell/` (pasta em inglês, Constituição IX), com
+  `Cabecalho`, `NavegacaoPrincipal` e `PularParaConteudo`; os estados fora dela usam
+  `LayoutSimples`. Nos documentos o conceito continua chamado "casca".
+- **Módulos no frontend a partir do primeiro módulo de negócio real** (desenho fixado,
+  não implementado na L3): `frontend/src/modules/<id-modulo>/` com `manifesto.ts` (id igual
+  ao do backend, dependências, rotas carregadas sob demanda, itens de menu com a permissão
+  de cada um), `publico.ts` como única porta para outros módulos e internos
+  (`rotas.tsx`, `screens/`, `components/`, `api/`; pastas em inglês, Constituição IX); lista única em
+  `frontend/src/app/composicao.ts`, espelho da `App.Composition`; um chunk por módulo
+  (`import()`), fora do orçamento inicial; importação entre módulos só de `@modules/<id>`
+  e só com dependência declarada (lint `no-restricted-imports` + teste de importações ×
+  dependências, ciclos e ids duplicados); teste de coerência das listas backend ×
+  frontend; módulo ausente de `/context.modules` não mostra menu nem rotas. Item de menu
+  aparece se a permissão declarada estiver em `/context.permissions`: é **apresentação**,
+  não decisão de acesso (a API continua respondendo 403).
+- **Rotas de módulo** `/<id-modulo>/…`; ids reservados `foundation`, `entrar`,
+  `contexto`, `api`, `openapi`, `health`, `assets`, rejeitados por
+  `ValidadorComposicaoModulos` com `MODULO_ID_RESERVADO` junto do mecanismo acima (até lá,
+  só `foundation`). Toda nova rota raiz da fundação entra na lista.
+- **Repositórios**: este repositório é o modelo (só fundação); cada produto derivado tem
+  repositório próprio com backend e frontend juntos e módulos com o mesmo id nos dois
+  lados (AS-012). Fronteira de módulo = capacidade de negócio; dependência em uma direção
+  (ciclo indica fronteira errada).
+
+**Rationale**: a casca na L3 evita que o primeiro módulo mude a estrutura de todas as
+telas e faz a nova entrada (D35) e a revalidação (D36) valerem para qualquer tela sem
+esforço do módulo; o mesmo id e a mesma lista nos dois lados mantêm a composição em
+compilação (FR-018) também no bundle, e o carregamento sob demanda mantém o orçamento
+inicial estável (NFR-013).
+
+**Alternatives considered**: casca só com o primeiro módulo (rejeitada pelo mantenedor);
+módulos só no backend com frontend único (módulo omitido continuaria no bundle,
+escondido por condição); repositório por módulo; microfrontends com Module Federation
+(seleção em runtime); módulo por tela ou entidade; rotas `/modulos/<id>/…` (rejeitadas
+pelo mantenedor; colisão tratada por ids reservados); menu montado pelo backend (leva
+rótulos e rotas da interface para a API).
+
 ## Fechamento da pesquisa L3
 
 Não há `NEEDS CLARIFICATION`. Pendências de implementação, não de design: aprovação
 das dependências e do pin TypeScript (gate Q0), ADRs 0004/0005 e confirmação da
 interpretação de “solução distribuída” em SC-004 (D29). A L3 só começa após o aceite da
 L2.1 (D31–D33 e D37); D34–D36 e D38 prevalecem sobre D25/D28 no que divergirem.
+Em 2026-11-26 (G37), ADRs 0006/0007 aceitas: D24 e D35 revistos (TanStack Query e
+husky + lint-staged na L3) e D39 acrescentada (casca na L3; módulos no frontend a partir
+do primeiro módulo de negócio real).

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Contrato público do módulo sintético de SC-004 (ADR 0005 §6, D29): declaração e
+       contracts/openapi.json. Só para testes: nenhum projeto de backend/src o referencia. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Platform.Domain\Platform.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Platform.Modules\Platform.Modules.csproj" />
+  </ItemGroup>
+</Project>

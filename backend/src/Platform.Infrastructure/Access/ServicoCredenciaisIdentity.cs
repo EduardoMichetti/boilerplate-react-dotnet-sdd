@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Platform.Application;
-using Platform.Application.Access.Portas;
-using Platform.Application.Auditoria;
+using Platform.Application.Access.Ports;
+using Platform.Application.Auditing;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 

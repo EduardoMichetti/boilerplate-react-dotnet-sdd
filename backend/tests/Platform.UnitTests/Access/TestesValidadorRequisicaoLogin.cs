@@ -2,8 +2,8 @@ namespace Platform.UnitTests.Access;
 
 using FluentValidation;
 using FluentValidation.TestHelper;
-using Platform.Application.Access.Contratos;
-using Platform.Application.Validacao;
+using Platform.Application.Access.Contracts;
+using Platform.Application.Validation;
 using Xunit;
 
 /// <summary>

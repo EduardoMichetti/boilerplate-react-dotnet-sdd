@@ -3,14 +3,14 @@ namespace Platform.IntegrationTests.Tenancy;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Platform.Domain.Auditoria;
-using Platform.Domain.Identificadores;
-using Platform.Domain.Tempo;
+using Platform.Domain.Auditing;
+using Platform.Domain.Identifiers;
+using Platform.Domain.Time;
 using Platform.Infrastructure.Persistence.TenantAccess;
 using Platform.Infrastructure.Persistence.TenantAccess.Entities;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Suporte;
-using Platform.Testes.Comum;
+using Platform.IntegrationTests.Support;
+using Platform.Tests.Common;
 using Xunit;
 
 /// <summary>
@@ -166,15 +166,30 @@ public sealed class TestesPrivilegiosERestricoes(FixtureInstalacaoPostgres fixtu
         Assert.Equal("ck_operacoes_acesso_limpeza", violacao.ConstraintName);
     }
 
-    [Fact]
-    public async Task CheckDeCodigoPermissao_RejeitaForaDoFormato()
+    [Theory]
+    [InlineData("Fundacao.Contexto")]
+    [InlineData("modulo.permissao-com-hifen")]
+    [InlineData("-modulo.ler")]
+    [InlineData("modulo")]
+    public async Task CheckDeCodigoPermissao_RejeitaForaDoFormato(string codigo)
     {
         Guid idUsuario = await CriarContaAsync(fixture.TenantA);
         string sql = "INSERT INTO access.permissoes_usuario (\"FkIdUsuario\", \"CodigoPermissao\", \"CriadoEm\", \"TipoAutorCriacao\", \"AutorCriacao\", \"IdOperacaoCriacao\") " +
-            $"VALUES ('{idUsuario}', 'Fundacao.Contexto', now(), 'Operador', 'op', gen_random_uuid())";
+            $"VALUES ('{idUsuario}', '{codigo}', now(), 'Operador', 'op', gen_random_uuid())";
 
         PostgresException violacao = await Assert.ThrowsAsync<PostgresException>(() => ExecutarAsync(fixture.TenantA.StringConexaoOperadorUm, sql));
         Assert.Equal("ck_permissoes_usuario_codigo_permissao", violacao.ConstraintName);
+    }
+
+    [Fact]
+    public async Task CheckDeCodigoPermissao_AceitaHifenNoPrimeiroSegmento()
+    {
+        // T194 (D34): prefixo de módulo com hífen, como "teste-sintetico.eco.ler".
+        Guid idUsuario = await CriarContaAsync(fixture.TenantA);
+        string sql = "INSERT INTO access.permissoes_usuario (\"FkIdUsuario\", \"CodigoPermissao\", \"CriadoEm\", \"TipoAutorCriacao\", \"AutorCriacao\", \"IdOperacaoCriacao\") " +
+            $"VALUES ('{idUsuario}', 'teste-sintetico.eco.ler', now(), 'Operador', 'op', gen_random_uuid())";
+
+        await ExecutarAsync(fixture.TenantA.StringConexaoOperadorUm, sql);
     }
 
     [Fact]

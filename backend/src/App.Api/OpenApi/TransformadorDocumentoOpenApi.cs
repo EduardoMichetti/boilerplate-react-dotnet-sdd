@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Platform.Application.Access;
-using Platform.Domain.Resultados;
+using Platform.Domain.Results;
 
 /// <summary>
 /// Documento OpenAPI servido em <c>/openapi/v1.json</c> alinhado ao contrato L2 promovido
@@ -23,8 +23,11 @@ public sealed class TransformadorDocumentoOpenApi : IOpenApiDocumentTransformer,
     /// <summary>Nome do schema de erro.</summary>
     public const string SchemaProblema = "ProblemDetails";
 
-    /// <summary>Versão do contrato L2 publicado.</summary>
-    public const string VersaoContrato = "2.1.0";
+    /// <summary>
+    /// Versão do contrato publicado (G33): 2.2.0 com <c>GET /api/v1/tenant</c> (Q1) e 2.3.0 com
+    /// <c>modules</c> e <c>permissionDetails</c> em <c>TenantContext</c> (Q2).
+    /// </summary>
+    public const string VersaoContrato = "2.3.0";
 
     /// <summary>
     /// Códigos de erro emitidos pelas rotas do contrato: <see cref="ErrosAcesso"/> ∪ <see cref="ErrosPlataforma"/>.
@@ -42,7 +45,9 @@ public sealed class TransformadorDocumentoOpenApi : IOpenApiDocumentTransformer,
             "POST /api/v1/sessions (login, 201), DELETE /api/v1/sessions/current (logout, 204), GET /api/v1/me e GET /api/v1/context. " +
             "As cinco operações de acesso exigem X-Tenant-Id coincidente com a instalação; o header nunca seleciona conexão. " +
             "Sessão por cookie HttpOnly. Expiração por inatividade (padrão 30 min, 5–240) ou teto absoluto (padrão 600 min, 30–720), o que ocorrer primeiro, " +
-            "ambos fixados na emissão; o uso renova só a inatividade. CSRF explícito e concessões lidas a cada operação.";
+            "ambos fixados na emissão; o uso renova só a inatividade. CSRF explícito e concessões lidas a cada operação. " +
+            "GET /api/v1/tenant (2.2.0) é anônima e devolve a identidade pública da instalação e o buildId da interface servida. " +
+            "GET /api/v1/context (2.3.0) anuncia os módulos compostos e as permissões efetivas com descrição pt-BR.";
         document.Extensions ??= new Dictionary<string, IOpenApiExtension>();
         document.Extensions["x-increment"] = new JsonNodeExtension(JsonValue.Create("I2"));
 

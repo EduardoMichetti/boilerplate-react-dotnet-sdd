@@ -1,7 +1,7 @@
 namespace Platform.Infrastructure.Persistence.TenantAccess.Entities;
 
 using Platform.Domain.Access;
-using Platform.Domain.Auditoria;
+using Platform.Domain.Auditing;
 
 /// <summary>
 /// Concessão imutável de uma permissão do catálogo a uma conta local. Só INSERT/DELETE:
@@ -35,14 +35,11 @@ public sealed class PermissaoUsuario : EntidadeAuditavel
             throw new ArgumentException("FkIdUsuario deve ser um UUID não vazio.", nameof(FkIdUsuario));
         }
 
+        // O catálogo efetivo (fundação + módulos) é conferido por quem concede; aqui só o formato,
+        // para que a concessão de um módulo omitido continue legível e revogável (inerte, T192/T193).
         if (!CodigosPermissao.FormatoValido(CodigoPermissao))
         {
             throw new ArgumentException("CodigoPermissao deve ter de 1 a 128 caracteres no formato do catálogo.", nameof(CodigoPermissao));
-        }
-
-        if (!CodigosPermissao.EhConhecido(CodigoPermissao))
-        {
-            throw new ArgumentException("CodigoPermissao não pertence ao catálogo.", nameof(CodigoPermissao));
         }
     }
 }

@@ -4,7 +4,9 @@
 **Revisão**: 2026-11-05 — esclarecimentos de sessões e auditoria;
 2026-11-08 — prazo de sessão configurável e limpeza auditada (research D21);
 2026-11-24 — **Revisão L2.1** (sessão por inatividade + teto absoluto), status próprio na
-seção [Revisão L2.1](#revisão-l21-2026-11-24).
+seção [Revisão L2.1](#revisão-l21-2026-11-24);
+2026-11-29 — **Revisão L3 (G32)** (senha por entrada padrão redirecionada), seção
+[Revisão L3 (G32)](#revisão-l3-g32).
 **Status**: aceito (2026-11-12, mantenedor) para o texto original; Revisão L2.1
 **aceita** (2026-11-24, mantenedor). Implementado nas Paradas L2-2 (sessão HTTP) e
 L2-3 (host operacional e `sessao limpar`), com evidências no checkpoint da Phase 18 de
@@ -180,3 +182,45 @@ Matriz da [quickstart §7.1](../../specs/001-fullstack-foundation/quickstart.md)
 relógio controlado (fronteiras 29:59/30:00 e 599:59/600:00, faixas 4/5, 240/241, 29/30,
 720/721, negadas não renovam, fixado na emissão, concorrência, motivo no log) e regressão
 da §6 — tasks T137–T169. Esta revisão não afirma que essas provas já foram executadas.
+
+## Revisão L3 (G32)
+
+**Status**: aceita (gate Q0, T172 de
+[tasks.md](../../specs/001-fullstack-foundation/tasks.md); decisão G32).
+**Aceite**: 2026-11-25, mantenedor. Implementada na T209.
+**Origem**: roteiro automatizado do SC-001/E2E (research D30), que cria as contas pelo
+host operacional sem TTY. Não altera a [Revisão L2.1](#revisão-l21-2026-11-24).
+
+### Contexto
+
+`conta criar` e `conta redefinir-senha` liam a senha só com `Console.ReadKey` (prompt sem
+eco), que falha com a entrada padrão redirecionada. O roteiro do quickstart precisa criar
+contas sintéticas sem terminal interativo, pelo mesmo caminho do operador.
+
+### Decisão
+
+- **Mudança de superfície de segurança**: com `Console.IsInputRedirected`, o leitor lê
+  **duas linhas da entrada padrão** (senha e confirmação), que precisam ser não vazias e
+  idênticas. Não escreve prompt nem a senha em stdout/stderr.
+- Em terminal interativo, o prompt sem eco continua como antes.
+- Sem TTY e sem entrada redirecionada, a leitura falha de forma segura, sem alternativa.
+- Argumento de linha de comando, variável de ambiente e arquivo **continuam proibidos**.
+  O roteiro gera senhas sintéticas em memória e as envia por pipe, sem imprimi-las.
+
+### Alternativas consideradas
+
+Criar as contas do E2E por fixture de banco: o roteiro deixaria de ser o mesmo do
+quickstart e ignoraria o Identity e a auditoria. Senha por variável de ambiente ou
+argumento: exposta em `docker inspect`, histórico do shell e lista de processos.
+
+### Consequências
+
+Quem tem acesso à entrada padrão do processo fornece a senha, o mesmo limite de confiança
+do terminal interativo. Um pipe vazio ou com uma linha só falha antes de qualquer mutação.
+
+### Verificação
+
+`backend/tests/Platform.UnitTests/Operations/TestesLeitorSenhaConsole.cs`: entrada
+redirecionada válida (inclusive `\r\n`), confirmação divergente, entrada vazia ou
+incompleta, nada da senha no erro padrão, prompt sem eco no modo interativo e falha segura
+sem terminal. O roteiro `infra/scripts/preparar-acesso-local.ps1` (T210) usa o pipe.

@@ -1,6 +1,6 @@
 namespace Platform.Application.Access;
 
-using Platform.Domain.Tempo;
+using Platform.Domain.Time;
 
 /// <summary>
 /// Regra pura de expiração da sessão (D31) e limitação do registro de uso (D33). Não lê relógio:

@@ -3,7 +3,7 @@ namespace Platform.IntegrationTests.Http;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Platform.IntegrationTests.Fixtures;
-using Platform.IntegrationTests.Http.Suporte;
+using Platform.IntegrationTests.Http.Support;
 using Xunit;
 
 /// <summary>

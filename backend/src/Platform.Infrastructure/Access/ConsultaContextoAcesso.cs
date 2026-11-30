@@ -1,15 +1,17 @@
 namespace Platform.Infrastructure.Access;
 
 using Microsoft.EntityFrameworkCore;
-using Platform.Application.Access.Portas;
+using Platform.Application.Access.Ports;
 using Platform.Infrastructure.Persistence.TenantAccess;
 
 /// <summary>
 /// Conta ativa e concessões lidas no banco a cada chamada, sem claims nem cache: revogar uma
-/// concessão vale na próxima operação após o commit.
+/// concessão vale na próxima operação após o commit. Só devolve concessões do catálogo efetivo
+/// (T192): concessão de módulo omitido fica no banco, inerte.
 /// </summary>
 /// <param name="contexto">DbContext da requisição.</param>
-public sealed class ConsultaContextoAcesso(AcessoTenantDbContext contexto) : IConsultaContextoAcesso
+/// <param name="catalogo">Catálogo efetivo da composição.</param>
+public sealed class ConsultaContextoAcesso(AcessoTenantDbContext contexto, ICatalogoPermissoes catalogo) : IConsultaContextoAcesso
 {
     /// <inheritdoc />
     public async Task<DadosContaAcesso?> ObterContaAsync(Guid idUsuario, CancellationToken tokenCancelamento)
@@ -31,7 +33,7 @@ public sealed class ConsultaContextoAcesso(AcessoTenantDbContext contexto) : ICo
             return null;
         }
 
-        List<string> permissoes = conta.Permissoes.Order(StringComparer.Ordinal).ToList();
+        List<string> permissoes = conta.Permissoes.Where(catalogo.Contem).Order(StringComparer.Ordinal).ToList();
         return new DadosContaAcesso(conta.Id, conta.Email, conta.NomeExibicao, permissoes);
     }
 }

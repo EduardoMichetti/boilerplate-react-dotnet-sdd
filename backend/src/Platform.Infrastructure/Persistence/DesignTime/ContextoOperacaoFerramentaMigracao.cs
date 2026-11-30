@@ -1,7 +1,7 @@
 namespace Platform.Infrastructure.Persistence.DesignTime;
 
-using Platform.Application.Auditoria;
-using Platform.Domain.Auditoria;
+using Platform.Application.Auditing;
+using Platform.Domain.Auditing;
 
 /// <summary>
 /// Contexto de operação do tooling de migrations. O tooling só grava o marcador (não auditável);

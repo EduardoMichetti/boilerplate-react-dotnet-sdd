@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "platform.application": {
+        "type": "Project",
+        "dependencies": {
+          "FluentValidation": "[12.2.0, )",
+          "Platform.Domain": "[1.0.0, )"
+        }
+      },
+      "platform.domain": {
+        "type": "Project"
+      },
+      "platform.modules": {
+        "type": "Project",
+        "dependencies": {
+          "Platform.Application": "[1.0.0, )",
+          "Platform.Domain": "[1.0.0, )"
+        }
+      },
+      "teste.modulosintetico.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Platform.Domain": "[1.0.0, )",
+          "Platform.Modules": "[1.0.0, )"
+        }
+      },
+      "FluentValidation": {
+        "type": "CentralTransitive",
+        "requested": "[12.2.0, )",
+        "resolved": "12.2.0",
+        "contentHash": "DR3lFbdnKucaaj1/8zMNOACMz/64igzox1yVZSFVsLxYB5mxAB+wFP1WZ8fjwrZnbU1KA1DoMzHKYKxUfuZ4wQ=="
+      }
+    }
+  }
+}
