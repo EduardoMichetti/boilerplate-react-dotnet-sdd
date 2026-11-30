@@ -22,6 +22,14 @@ gates de CI). Evidência é resultado de execução, não a existência de arqui
 - [ ] `dotnet build backend/Boilerplate.slnx --no-restore`
 - [ ] `dotnet format backend/Boilerplate.slnx --verify-no-changes --no-restore`
 - [ ] `dotnet test --solution backend/Boilerplate.slnx --no-restore --minimum-expected-tests 1`
+
+Frontend (quando `frontend/**`, `backend/**` ou `infra/**` mudar; em `frontend/`):
+
+- [ ] `npm ci`, `npm run formatar:verificar`, `npm run lint`, `npm run tipos`
+- [ ] `npm run testar` (quantidade de testes)
+- [ ] `npm run build` e `npm run orcamento` (bytes gzip do JS inicial / limite de `orcamento.json`)
+- [ ] `npm audit --audit-level=high` e `npm run verificar:pastas`
+- [ ] E2E: `pwsh ./infra/scripts/preparar-acesso-local.ps1` + `npx playwright test` (quantidade e duração)
 - [ ] Outros (Compose, A/B locais, cenários da matriz do quickstart):
 
 ## Documentação afetada
@@ -34,6 +42,19 @@ atualizados ou justifique por que nenhuma documentação muda. -->
 <!-- Operações, esquemas, códigos de erro ou comandos do host operacional alterados.
 Alteração incompatível: consumidores afetados e estratégia de transição (Constituição V).
 O contrato promovido (contracts/openapi.json) e /openapi/v1.json entram no mesmo PR dos endpoints. -->
+
+## Orçamento da interface (NFR-013)
+
+<!-- JS inicial antes/depois (bytes gzip de `npm run orcamento`). Se `frontend/orcamento.json`
+mudar: o que entrou, por que não pode ser carregado sob demanda, o novo limite e a ADR do
+produto que o justifica. Escreva "sem mudança no frontend" quando não houver. -->
+
+## Impacto em módulos
+
+<!-- Módulos incluídos/omitidos em `App.Composition`, ids, permissões (com descrição pt-BR),
+contratos publicados/exigidos e versões maiores (operations §9). Mudança incompatível em
+`*.Contracts` ou em `foundation.autorizacao`: consumidores afetados e versão maior nova.
+Escreva "nenhum" quando não houver. -->
 
 ## Impacto em tenants
 

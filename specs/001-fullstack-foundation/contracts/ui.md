@@ -4,8 +4,9 @@
 permissões com descrição, nova entrada no próprio local, aviso entre abas só no logout,
 nenhum armazenamento no navegador (research D34–D36); **2026-11-26** — casca autenticada,
 "Sair" no cabeçalho, estados dentro/fora da casca, "Pular para o conteúdo" e página não
-encontrada com e sem sessão (D39, ADR 0007). | **Status**: alvo L3, não
-implementado; depende da L2.1 aceita.
+encontrada com e sem sessão (D39, ADR 0007). | **Status**: implementado na L3
+(Phases 27–28; cenários verificados pelos testes de componente e pelos E2E em
+`frontend/e2e/`, checkpoints Q4 e Q5 de [tasks.md](../tasks.md)).
 **References**: [spec FR-004, NFR-011–013](../spec.md), [plano](../plan.md),
 [research D22–D26, D34–D36, D39](../research.md#revisão-l3--2026-11-23),
 [ADR 0007](../../../docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md),
