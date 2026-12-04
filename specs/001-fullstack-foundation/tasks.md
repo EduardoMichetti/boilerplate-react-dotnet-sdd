@@ -1,6 +1,6 @@
 ---
 
-description: "Tasks L2.1 (sessão por inatividade + teto absoluto) e L3 (interface web de acesso e extensão modular) + históricos L2 e L1 preservados"
+description: "Tasks L2.1 (sessão por inatividade + teto absoluto), L3 (interface web de acesso e extensão modular) e L4 (publicação e recuperação, Phases 30–35) + históricos L2 e L1 preservados"
 ---
 
 # Tasks: Fundação full-stack reutilizável — L2.1 (sessão) e L3 (interface e módulos)
@@ -471,6 +471,189 @@ L4 (Dokploy/VPS, HSTS, backups, restauração, agendamento externo de `sessao li
 - **Regras de negócio só no backend** (Constituição I): validade e expiração da sessão, autorização, permissões efetivas e suas descrições, estado da instalação e composição de módulos são decididos e devolvidos pela API. O frontend apenas apresenta respostas (categoria de erro, horário no fuso local, estado de tela em memória) e nunca calcula expiração, concede/nega acesso, filtra permissões ou mantém tabela de descrições; a revisão das Phases 27–28 e os testes de componente conferem isso. **Refinamento (ADR 0007 §4, G37), aplicado só quando entrar o mecanismo de módulos do frontend (primeiro módulo de negócio, fora da L3)**: esconder item de navegação de módulo quando o código de permissão declarado no manifesto não está em `/context.permissions` é apresentação permitida — não concede nada, não mantém tabela própria de permissões e a API continua respondendo 403, tratado pela tela.
 - Pastas físicas em inglês (`Modules/`, `Authorization/`; as da L2 corrigidas pela T226, G40) e conferidas por teste de arquitetura com lista fechada; tipos e membros em Português Técnico; pastas nomeadas pelo próprio módulo de negócio usam o nome do módulo sem tradução (Constituição IX).
 - O caso 400/422 devolvido pelo handler renovando a sessão (achado A1) será testado no primeiro módulo com operação de corpo (fora da L3).
+
+---
+
+# L4 — Publicação e recuperação (US7)
+
+**Input**: [plan.md](plan.md) seção “Plano L4” (2026-12-01), [spec.md](spec.md) “Recorte vigente L4/I4” e clarificações de 2026-12-01, [research.md](research.md) D40–D51, [data-model.md](data-model.md) §10, [contracts/operations.md](contracts/operations.md) §10, [quickstart.md](quickstart.md) §13–§18.
+
+**Tests**: incluídos — FR-015, FR-025–FR-027, FR-031–FR-033, NFR-009, NFR-012 e SC-007. Nas fases de código (31 e 33) os testes vêm **primeiro e falhando**; nas fases operacionais (32 e 34) a evidência é a execução do roteiro do quickstart, registrada no checkpoint.
+
+**Organization**: IDs a partir de **T227** e fases a partir de **30**, sem reutilizar IDs da L1 (T001–T039), L2 (T040–T134), L2.1 (T135–T169) e L3 (T170–T226). Blocos do plano: S0 → Phase 30, P1 → Phase 31, P2 → Phase 32, P3 → Phase 33, P4 → Phase 34, P5 → Phase 35. Rótulo de história: `[US7]`.
+
+**Fluxo por fase** (como na L3): branch própria a partir da `main` (`feat/l4-…` nas fases de código, `docs/l4-…` nas operacionais), testes primeiro, aceite completo (`dotnet restore --locked-mode`, `build` 0 avisos, `format --verify-no-changes`, `dotnet test --solution` com contagem por projeto, `docker build` das imagens, gates do frontend quando afetado), tarefas marcadas e “Registro do checkpoint” abaixo do checkpoint, **nenhum commit sem aprovação do mantenedor**. PR sempre para a `main` (os CIs só rodam nesse alvo e a imagem publicada vem da `main`). Nenhum segredo em commit, checkpoint ou registro de ensaio: só nomes, tags, tempos e códigos.
+
+## Decisões L4 registradas na geração destas tasks (2026-12-01)
+
+Propostas pelo plano; **gate S0** (T228) — o mantenedor aceita ou ajusta antes da Phase 31. A recomendação é o default.
+
+| # | Lacuna | Decisão proposta |
+|---|---|---|
+| G41 | A restauração (FR-031) e a recuperação (b) do FR-032 precisam revogar todas as sessões e registrar a revisão já na versão que volta a rodar, mas o CHECK de `TipoOperacao` não tem esses tipos e a primeira migration incremental DEVE ser a do agendador (FR-015) | **Última regeneração** da migration inicial na v1, antes da primeira publicação com dados (FR-015 ainda permite), com `RevogarTodasSessoes` e `RevisarAcesso`; congelada em seguida por teste de hash (data-model §10.6). A primeira incremental continua sendo `PermissoesAgendadorSessoes` (v2). **Aceita em 2026-12-03** (mantenedor): a v1 publicada na homologação é a primeira versão oficial; até ela, descartar e regenerar é permitido. |
+| G42 | “Versão validada” = commit da `main` com **todos** os checks verdes, mas os dois CIs têm filtros de caminho diferentes e `workflow_run` não garante os dois no mesmo commit | `publicacao-imagens.yml` chama `backend-ci.yml` e `frontend-ci.yml` por `workflow_call` e só publica com os dois verdes; os CIs perdem o gatilho `push: main` próprio (mantêm `pull_request`) (D41). **Aceita em 2026-12-03** (mantenedor), inclusive para commit só de frontend: como a interface vai na imagem da API, ele também publica imagens novas e roda os dois CIs (alguns minutos a mais de CI, aceitos). |
+| G43 | O Dokploy não notifica Schedule Job com falha (NFR-009 exige aviso) | O próprio `Platform.Operations`, no papel agendador e com resultado diferente de `sucesso`, envia mensagem fixa ao Telegram por `HttpClient` (sem pacote novo); configuração só no container `agendador`. Canal do mantenedor = Telegram, também para as notificações de cópia do Dokploy (D51). **Aceita em 2026-12-03** (mantenedor). |
+| G44 | Atrás do Traefik o limite de login (por IP) vira global; o IP do Traefik muda ao reiniciar | `CabecalhosEncaminhados:ProxiesConfiaveis` aceita CIDR; publicação com Isolated Deployments e a sub-rede da rede do Compose da empresa (D45). **Aceita em 2026-12-03** (mantenedor). |
+| G45 | A revisão de acesso após restaurar é humana e precisa identificar as contas, mas a §5 proíbe email/nome na saída do host | `acesso revisar` é a única saída com email e nome, só no stdout do terminal do operador; nada disso no registro do banco ou em stderr (operations §10.3). **Aceita em 2026-12-03** (mantenedor). |
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: pode rodar em paralelo (arquivos distintos, sem dependência de tarefa incompleta)
+- **[US7]**: publicação e recuperação (FR-015, FR-029–FR-033, NFR-009, NFR-012, SC-007)
+- Caminhos relativos à raiz do repositório
+
+---
+
+## Phase 30: Setup L4 — gate S0 (decisões, ADR e recursos externos)
+
+**Purpose**: Aceitar o desenho da L4 e pedir os recursos externos antes de alterar código (plan, gates S0). Branch `docs/l4-spec` (o mantenedor decidiu, em 2026-12-04, entregar o plano L4 e o S0 num só PR, no lugar de `docs/l4-s0-decisoes`).
+
+- [x] T227 Criar `docs/adr/0008-publicacao-e-recuperacao-no-dokploy.md` (status “proposta”): topologia por empresa (Compose Raw, Isolated Deployments, Domains/HTTPS), imagens no GHCR pela `main` com checks verdes e tag `sha-<12>`, migrations com `--no-build`, HSTS/`X-Robots-Tag` pela API, proxy confiável por CIDR, atualização com pausa curta e os dois caminhos de recuperação, comandos de liberação após restauração, cópias no R2 pelo backup de Compose do Dokploy (bucket/token/Destination por empresa, 7 + 4 + 3 pré-atualização, ciclo de vida), restauração em banco de preparo com validação do marcador e reaplicação de privilégios, passo privilegiado do agendador antes da migration, Schedule Job no serviço `agendador`, avisos no Telegram; consequências e riscos do plano (D40–D51)
+- [x] T228 **Gate S0**: o mantenedor aceita (ou ajusta) a ADR 0008 e G41–G45; registrar data e decisão na ADR e na tabela acima; ajustes que mudem o desenho voltam a plan/research/data-model/operations antes da Phase 31
+- [x] T229 [P] Lista de recursos externos (quickstart §13; passo a passo em `docs/operacao/preparacao-ambiente.md`, escrito em 2026-12-01) entregue ao mantenedor e registrada no checkpoint só por nome: domínio e registros DNS `a`/`b`/`ensaio-a`/`ensaio-b` sob `hml`, conta Cloudflare com R2 (dois buckets privados e um token por bucket), bot e chat do Telegram, token clássico `read:packages` do GHCR, ferramenta do registro privado por instalação fora da VPS; bloqueia a Phase 32, não a 31
+
+**Checkpoint (S0)**: ADR 0008 aceita; G41–G45 decididas; recursos externos pedidos.
+
+**Registro do checkpoint S0 (2026-12-03 a 2026-12-04, branch `docs/l4-spec`, um só PR com o plano L4; gate aceito)**:
+
+| Item | Resultado |
+|---|---|
+| T227 | `docs/adr/0008-publicacao-e-recuperacao-no-dokploy.md` criada com status **proposta**: contexto (conflitos (a)–(e) da Revisão L4), decisão em oito partes (topologia D40; imagens e migrations D41/D42; cabeçalhos e CIDR D44/D45; atualização e recuperação (a)/(b) D46; comandos de liberação D47; cópias no R2 e restauração em `<banco>_restauracao` com promoção D48/D49; agendador D43/D50; avisos no Telegram D51), alternativas, consequências (inclusive as mudanças na L1–L3 de G41–G45), riscos aceitos e tabela de pontos para o aceite. Referenciada em research.md (Fechamento da pesquisa L4) e nesta tarefa |
+| T228 | **Aceita**. ADR 0008 aceita pelo mantenedor em 2026-12-04, como proposta (status atualizado na ADR). G41–G45 **aceitas** pelo mantenedor em 2026-12-03 (como propostas). G41: a migration inicial pode ser descartada e regenerada até a primeira versão oficial, que é a publicação da v1 na homologação (A e B com dados sintéticos e cópias no R2); a partir dela, fica congelada. G42: confirmada também para commit só de frontend. |
+| T229 | Recursos entregues e conferidos pelo mantenedor (guia de preparação, §9 “Conferência final” toda marcada; confirmação em 2026-12-03). Registro só por nome: VPS Hostinger com Ubuntu 26.04.1 e Dokploy **v0.31.7** (≥ v0.31.6) com 2FA, acesso SSH por chave; painel em `painel.<domínio>` com HTTPS; firewall da Hostinger só com 22, 80 e 443; DNS `painel` e `*.hml` (cobre `a`, `b`, `ensaio-a`, `ensaio-b`); Cloudflare R2 com buckets privados `bps-hml-a-copias` e `bps-hml-b-copias`, um token por bucket e as regras de expiração `diaria`/`semanal`/`pre-atualizacao`; bot e chat do Telegram com notificação de teste do Dokploy recebida; token clássico `read:packages` (`dokploy-leitura-imagens`); registro privado no Bitwarden (pastas `bps-infra`, `bps-hml-a`, `bps-hml-b`). Conferência externa sem segredo em 2026-12-03: os cinco nomes resolvem para o IP da VPS; `https://painel.<domínio>` responde 200; porta 3000 fechada e 22/80/443 abertas. Ficam para a Phase 32 (T248 e seguintes), como previsto: “Test” das Destinations e list/delete de cada token do R2, cadastro do registro no Dokploy e visibilidade privada dos pacotes (dependem das imagens da Phase 31) |
+
+---
+
+## Phase 31: User Story 7 — Versão publicável (v1) (Priority: P3) 🎯 MVP L4
+
+**Goal**: Uma versão da `main` que o Dokploy só baixa e roda: cabeçalhos de publicação, versão no log, proxy confiável por CIDR, comandos de liberação após restauração, migration inicial regenerada pela última vez e congelada, imagens/Compose/scripts de publicação, CI que publica as imagens e guias de publicação e recuperação (plan P1; D40–D45, D47–D49). Branch `feat/l4-p1-versao-publicavel` → `main`.
+
+**Independent Test**: CIs verdes no PR; `infra/scripts/verificar-restauracao.sh` OK; após o merge, `publicacao-imagens.yml` publica as quatro imagens com a mesma tag `sha-…`, privadas (quickstart §14).
+
+### Tests (escrever primeiro; devem falhar antes da implementação)
+
+- [ ] T230 [P] [US7] Testes de contrato em `backend/tests/Platform.ContractTests/Interface/TestesCabecalhosPublicacao.cs` (operations §10.1): em `Development`, nenhuma resposta tem `Strict-Transport-Security` nem `X-Robots-Tag`; em `Production` (build sintético `backend/tests/Common/BuildInterfaceSintetico.cs`), `/`, `/assets/*`, `/api/v1/tenant`, 404 JSON de `/api/inexistente`, `/health/live` e `/openapi/v1.json` têm exatamente `Strict-Transport-Security: max-age=31536000` (sem `includeSubDomains`/`preload`) e, só com `Publicacao:NaoIndexar=true`, `X-Robots-Tag: noindex, nofollow`; CSP/`nosniff`/`Referrer-Policy`/cache inalterados
+- [ ] T231 [P] [US7] Testes de unidade em `backend/tests/Platform.UnitTests/Configuration/TestesOpcoesPublicacao.cs`: `Publicacao:NaoIndexar` aceita `true`/`false` em qualquer caixa, ausente ou vazio = `false`, rejeita `sim`, `1`, `" true"` com diagnóstico que cita só a chave; `Publicacao:VersaoImagem` aceita `sha-` + 12 hexadecimais minúsculos, ausente = `local`, outro formato rejeitado. Em `backend/tests/Platform.UnitTests/Configuration/` (arquivo dos proxies confiáveis existente ou novo `TestesProxiesConfiaveis.cs`): `CabecalhosEncaminhados:ProxiesConfiaveis` aceita IP e CIDR (`10.0.12.0/24`, `fd00::/64`), rejeita `10.0.12.0/33` e texto; IPs vão para `KnownProxies` e redes para `KnownIPNetworks`
+- [ ] T232 [P] [US7] Testes de integração HTTP em `backend/tests/Platform.IntegrationTests/Http/TestesPublicacaoApi.cs`: log `EventId 1003 AplicacaoIniciada` uma vez na inicialização com `VersaoImagem` e ambiente, sem conexão/segredo/`IdTenant` (`CapturaLogs`); `/api/v1/tenant` e nenhuma outra resposta anônima contêm a versão; com `ProxiesConfiaveis` = CIDR que contém o remetente simulado, `X-Forwarded-For` define a partição do limite de login (seis tentativas de um IP encaminhado → 429, outro IP encaminhado → 401); remetente fora da rede → cabeçalho ignorado
+- [ ] T233 [P] [US7] Testes de unidade em `backend/tests/Platform.UnitTests/Operations/TestesLiberacaoRestauracao.cs` para `CasoUsoRevogarTodasSessoes` e `CasoUsoRevisarAcesso` com portas falsas: autorização negada antes de qualquer efeito; `EstadoTenant=Ativo` → `negado INSTALACAO_ATIVA` registrado; revisar com sessão não revogada e não expirada → `negado SESSOES_NAO_REVOGADAS`; sucesso com `quantidadeRevogada` e com a lista ordenada por email (`efetiva` falsa para código fora do catálogo efetivo); interpretador aceita os dois comandos e rejeita parâmetros desconhecidos/duplicados
+- [ ] T234 [P] [US7] Testes de integração com PostgreSQL em `backend/tests/Platform.IntegrationTests/Operations/TestesLiberacaoRestauracao.cs` (A e B reais): `sessao revogar-todas` revoga todas as sessões com `RevogadaEm` nulo de A (tickets descartados, `Versao` incrementada, auditoria preenchida), mantém as já revogadas e **não toca B**; conflito concorrente (barreira) → rollback total, `Falha CONFLITO_CONCORRENTE`; registros `RevogarTodasSessoes`/`RevisarAcesso` aceitos pelo CHECK com campos de limpeza, alvo e permissão nulos; sessão de A revogada não volta a autorizar; `acesso revisar` não altera nada; saída de `acesso revisar` é a única com email/nome e stderr não tem nenhum dos dois
+- [ ] T235 [P] [US7] Teste de congelamento em `backend/tests/Platform.IntegrationTests/Tenancy/TestesMigracaoInicialCongelada.cs` (data-model §10.6): gera o script idempotente de `0` até `EsquemaInicialAcessoTenant` e compara o SHA-256 com `backend/tests/Platform.IntegrationTests/Tenancy/MigracaoInicialCongelada.sha256` (ausente ou divergente → falha com a mensagem do data-model); a cadeia de migrations começa pela inicial
+- [ ] T236 [P] [US7] Criar `infra/scripts/verificar-restauracao.sh` (D49) e o passo correspondente em `.github/workflows/backend-ci.yml` depois do build das imagens: sobe `bps-postgres` local, aplica as migrations com a imagem de migrations, cria dados sintéticos pelo `operations`, gera a cópia com o comando do Dokploy (`pg_dump -Fc --no-acl --no-owner -h localhost -U <banco>_owner <banco> | gzip`), cria outro container `bps-postgres` limpo (destino), `bps-preparar-restauracao.sh`, restaura com `gunzip | pg_restore -U <banco>_owner -d <banco>_restauracao -O --clean --if-exists`, `bps-promover-restauracao.sh` com a identidade de B → `ALVO_DIVERGENTE` e destino sem tabelas; com a de A → sucesso; `information_schema.role_table_grants` igual à de um banco recém-migrado; `--substituir` com conexão aberta → `DESTINO_EM_USO`; API do destino pronta; imprime só `OK`/códigos. Falha até T242
+
+### Implementation
+
+- [ ] T237 [US7] Criar `backend/src/Platform.Application/Configuration/OpcoesPublicacao.cs` (`NaoIndexar`, `VersaoImagem`, validador `IValidateOptions` com `ValidateOnStart`, leitura estrita); em `backend/src/App.Api/Interface/MiddlewareCabecalhosSeguranca.cs`, HSTS fora de `Development` e `X-Robots-Tag` com `NaoIndexar` (D44); log `AplicacaoIniciada` em `backend/src/App.Api/Program.cs`; `ARG VERSAO_IMAGEM=local` → `ENV Publicacao__VersaoImagem` em `infra/docker/Dockerfile.api` (T230–T232 verdes, exceto a parte de proxy)
+- [ ] T238 [US7] CIDR em `backend/src/App.Api/Access/ConfiguracaoLimiteLogin.cs` (`LerProxiesConfiaveis` devolve IPs e redes; `AdicionarCabecalhosEncaminhados` preenche `KnownProxies` e `KnownIPNetworks`), sem mudar o comportamento com a chave vazia (T231–T232 verdes)
+- [ ] T239 [US7] Comandos de liberação (D47, operations §10.3): `TipoOperacaoAcesso.RevogarTodasSessoes`/`RevisarAcesso` em `backend/src/Platform.Domain/Access/TipoOperacaoAcesso.cs`; `CasoUsoRevogarTodasSessoes.cs` e `CasoUsoRevisarAcesso.cs` em `backend/src/Platform.Application/Access/Operations/` com portas em `Ports/`; adaptadores em `backend/src/Platform.Infrastructure/Access/Operations/` (revogação rastreada com `Versao`, leitura de contas/concessões com o catálogo efetivo); `EstadoTenant` lido de `OpcoesInstalacaoTenant`; `InterpretadorComandos.cs`, `Program.cs` e `SaidaResultadoJson.cs` em `backend/src/Platform.Operations/` (`quantidadeRevogada`, `contas`); CHECK `ck_operacoes_acesso_tipo_operacao` com os dois tipos em `ConfiguracaoRegistroOperacaoAcesso.cs` (T233–T234 verdes depois de T240)
+- [ ] T240 [US7] **Última regeneração** da migration inicial (G41, D32): copiar antes o bloco de GRANTs e o `Down` da migration atual; remover `backend/src/Platform.Infrastructure/Persistence/TenantAccess/Migrations/20261128234759_EsquemaInicialAcessoTenant*.cs` e o snapshot; `dotnet ef migrations add EsquemaInicialAcessoTenant --project backend/src/Platform.Infrastructure --startup-project backend/src/App.Api --context AcessoTenantDbContext`; reaplicar os GRANTs sem alteração; conferir o CHECK novo no SQL; gravar o SHA-256 em `MigracaoInicialCongelada.sha256` (T235 verde); atualizar o aviso de recriação de bancos em `infra/.env.example`. A partir daqui a migration inicial não muda mais
+- [ ] T241 [P] [US7] `ARG VERSAO_IMAGEM` → `ENV Publicacao__VersaoImagem` em `infra/docker/Dockerfile.migrations` e `infra/docker/Dockerfile.operations`; log `AplicacaoIniciada` em `backend/src/Platform.Operations/Program.cs` e na factory `backend/src/Platform.Infrastructure/Persistence/DesignTime/AcessoTenantDbContextFactory.cs` (stderr, sem conexão)
+- [ ] T242 [US7] Criar `infra/docker/Dockerfile.postgres` (`FROM postgres:18.7`, copia `init-db.sh` para `/docker-entrypoint-initdb.d/` e os scripts para `/usr/local/bin/`) e os scripts de operations §10.5: `infra/docker/bps-preparar-agendador.sh` (já presente na v1, D43; senha só pela entrada padrão), `bps-preparar-restauracao.sh`, `bps-promover-restauracao.sh`, `bps-impressao-banco.sh` e `bps-reaplicar-privilegios.sql` (GRANTs da cadeia atual, idênticos aos da migration); `set -euo pipefail`, saída sem senha, códigos da §10.5 (T236 verde)
+- [ ] T243 [US7] Criar `infra/dokploy/compose.publicacao.yaml` (D40: `postgres`, `api`, `migrations`/`operations` em profile; `image: ${REGISTRO_IMAGENS}/bps-<x>:${VERSAO_IMAGEM}`; sem `build:`, `ports:` ou bind mount; volumes nomeados; `mem_limit` 384m/512m; `restart: unless-stopped`; `ASPNETCORE_ENVIRONMENT=Production`; `Publicacao__NaoIndexar`; `CabecalhosEncaminhados__ProxiesConfiaveis=${REDE_PROXY_CIDR}`; certificado de proteção de dados por arquivo montado pelo Dokploy; cada serviço só com a própria credencial) e `infra/dokploy/.env.publicacao.example` (nomes e valores fictícios); passo no `backend-ci.yml` que roda `docker compose config` com env sintético e falha se houver `build:`, `ports:` ou bind mount
+- [ ] T244 [US7] CI de imagens (G42, D41): `workflow_call` em `.github/workflows/backend-ci.yml` e `frontend-ci.yml`, sem `push: main`; novo `.github/workflows/publicacao-imagens.yml` (`push` em `main` com os caminhos dos CIs + `workflow_dispatch`; jobs `backend` e `frontend` chamando os CIs; job `imagens` com `needs` nos dois, `permissions: contents: read, packages: write` só nele, `docker login ghcr.io --password-stdin` com `GITHUB_TOKEN`, build/push de `bps-api`, `bps-migrations`, `bps-operations`, `bps-postgres` com `--build-arg VERSAO_IMAGEM=sha-<12>`, rótulo `org.opencontainers.image.revision`, sem `latest`, nada publicado se a tag já existir); resumo do job com a tag
+- [ ] T245 [P] [US7] Criar `docs/operacao/publicacao.md` (FR-029, FR-030, D40/D41/D45/D46): pré-requisitos (quickstart §13), registro por instalação fora da VPS (lista de data-model §10.7, sem valores), geração do certificado de proteção de dados por instalação, criação do Compose Raw, variáveis, Isolated Deployments e `REDE_PROXY_CIDR`, domínio com HTTPS, primeira migration com inicialização de banco vazio autorizada só nessa execução, contas sintéticas pelo `operations`, verificações do quickstart §15, e a seção “Atualizar uma empresa” (pausa, cópia pré-atualização, migration por SSH, Deploy, recuperação (a) e (b))
+- [ ] T246 [P] [US7] Criar `docs/operacao/recuperacao.md` (FR-031, FR-032, NFR-009, D48/D49) e `docs/operacao/ensaios-restauracao.md` (tabela vazia com as colunas de data-model §10.7): valores da L4 (responsável, diária 7 + semanal 4 + pré-atualização 3, RPO 24 h, RTO 4 h, ensaio antes de cada publicação com migration e trimestral), configuração de buckets/tokens/Destinations/rotinas/ciclo de vida, notificações, restauração em banco de preparo, promoção, liberação (inativa → `sessao revogar-todas` → `acesso revisar` → reativar), ensaio em Compose separado com prova do ponto de recuperação e da outra empresa intacta, reconstrução após perda da VPS (só a cópia e o registro fora da VPS; nova chave de proteção de dados e novo login de todos)
+- [ ] T247 [US7] Aceite P1: gates backend e frontend completos, `verificar-restauracao.sh`, CIs verdes no PR; após o merge, `publicacao-imagens.yml` verde com as quatro imagens `sha-…` e visibilidade privada conferida; registrar no checkpoint a tag da **v1** (a que será publicada na Phase 32)
+
+**Checkpoint (P1)**: v1 na `main` com imagens publicadas; migration inicial congelada; guias prontos para a primeira execução.
+
+---
+
+## Phase 32: User Story 7 — Primeira publicação (v1), cópias e ensaios de restauração (Priority: P3)
+
+**Goal**: A e B publicados na homologação com dados sintéticos, cópias externas e aviso de falha de cópia funcionando, e um ensaio de restauração de cada empresa, seguindo os guias (plan P2; quickstart §15–§16; SC-007, NFR-009). Branch `docs/l4-p2-publicacao` (correções dos guias e registros). Depende da Phase 31 e de T229.
+
+**Independent Test**: quickstart §15 e §16 com todos os resultados esperados para A e B.
+
+- [ ] T248 [US7] Preparar o ambiente seguindo os guias: registros DNS, buckets privados e tokens restritos do R2 (conferir com o token de A que ele **lista e apaga** no bucket de A e é negado no de B), regras de ciclo de vida por prefixo, bot/chat do Telegram e notificação “Database Backup” no Dokploy, registro `ghcr.io` com o token `read:packages`; conferir os itens “verificar” de D40/D41/D48/D51 e registrar o resultado (o que divergir do desenho volta ao mantenedor antes de seguir)
+- [ ] T249 [US7] Publicar A e depois B com a tag v1 (`docs/operacao/publicacao.md`): migration, contas sintéticas (`pessoa.a`/`pessoa.b` com `foundation.context.read`), verificações do quickstart §15 (versão pela tag e pelo log, redirecionamento HTTP → HTTPS, HSTS exato, `X-Robots-Tag`, certificado, saúde, interface, limite de login por cliente, reinício de `api` e `postgres` sem perda); registrar tempos, dúvidas e assistência
+- [ ] T250 [US7] Cópias de A e B (D48): Destination por empresa, rotinas `diaria`/`semanal`/`pre-atualizacao`, “Run manual backup” com objeto conferido no bucket certo; falha provocada em B (Destination com token revogado) → aviso no Telegram conferido sem segredo; Destination restaurada e cópia com sucesso
+- [ ] T251 [US7] Ensaio de restauração de A (quickstart §16, `docs/operacao/recuperacao.md`): contas `antes-…`/`depois-…`, impressão de B antes e depois, Compose `bps-hml-a-ensaio`, promoção com identidade errada recusada, promoção correta, migrations sem pendência, inativa (login → empresa indisponível; cookie antigo → 401), `sessao revogar-todas`, `acesso revisar` (negado antes, sucesso depois, `antes-…` presente e `depois-…` ausente), reativação e login; tempo por etapa comparado ao RTO; linha em `docs/operacao/ensaios-restauracao.md`; Compose de ensaio removido
+- [ ] T252 [US7] Ensaio de restauração de B, com as mesmas verificações de T251 e a impressão de A antes e depois
+- [ ] T253 [US7] Corrigir `docs/operacao/*.md` com os achados de T248–T252 (registrando os trechos corrigidos) e escrever o “Registro do checkpoint P2”
+
+**Checkpoint (P2)**: v1 publicada em A e B com dados sintéticos; cópias e aviso de falha comprovados; ensaios de A e B dentro do RTO. **A partir daqui, nenhuma regeneração da migration inicial.**
+
+---
+
+## Phase 33: User Story 7 — Primeira migration incremental e agendador (v2) (Priority: P3)
+
+**Goal**: Migration `PermissoesAgendadorSessoes` validada em banco novo e na atualização da versão publicada; papel agendador no host operacional com `PapelExecutor`; aviso de falha da limpeza; serviço `agendador` no Compose de publicação (plan P3; D43, D50, D51; data-model §10.3–§10.6; operations §10.4). Branch `feat/l4-p3-agendador` → `main`; pode começar depois da Phase 31, em paralelo à 32.
+
+**Independent Test**: CIs verdes no PR, inclusive os testes de atualização e `verificar-restauracao.sh` com os privilégios do agendador; imagens v2 publicadas.
+
+### Tests (escrever primeiro; devem falhar antes da implementação)
+
+- [ ] T254 [P] [US7] Testes de migration em `backend/tests/Platform.IntegrationTests/Tenancy/TestesMigracaoIncrementalAgendador.cs` (data-model §10.6): banco novo com a cadeia completa e reaplicação sem efeito; atualização de A migrado só até a inicial, com dados sintéticos de todos os tipos e privilégios de `runtime`/`operador` capturados → depois de criar o grupo/login e migrar A: histórico com as duas, dados idênticos, `PapelExecutor = 'Operador'` nos registros antigos, privilégios de `runtime`/`operador` idênticos, privilégios do agendador exatamente os de data-model §10.4, **B intacto**; sem o grupo, a migração de A falha com a mensagem esperada e A continua só com a inicial, sem a coluna e com os dados intactos; readiness da versão atual recusa banco só com a inicial; `MigracaoInicialCongelada` continua verde
+- [ ] T255 [P] [US7] Testes de integração em `backend/tests/Platform.IntegrationTests/Operations/TestesPapelAgendador.cs`: login do agendador executa `sessao limpar` com registro `PapelExecutor=Agendador` e `LoginOperador` = login do agendador; o mesmo login em `conta criar`, `permissao conceder`, `sessao revogar-todas` e `acesso revisar` → `negado AUTORIZACAO_NEGADA`; login membro dos dois grupos → `negado PAPEL_AMBIGUO` sem gravação; login em nenhum grupo → negado; operador humano grava `Operador`; no banco, o agendador não consegue `SELECT` em `access.usuarios`/`permissoes_usuario`, `UPDATE` em sessões nem `UPDATE`/`DELETE` em `access.operacoes_acesso`; CHECK rejeita `Agendador` com tipo diferente de `LimparSessoes`
+- [ ] T256 [P] [US7] Testes de unidade em `backend/tests/Platform.UnitTests/Operations/TestesAvisoFalhaAgendador.cs` com `HttpMessageHandler` falso: papel agendador + resultado `falha`, `negado` ou falha antes da auditoria (conexão, autenticação, `RETENCAO_INVALIDA`) → um `POST` ao endpoint do Telegram com `chat_id` e texto fixo (código, `IdTenant`, `idOperacao`), sem token no corpo, sem email/nome/mensagem de exceção; `sucesso` → nenhum envio; papel operador → nenhum envio; configuração ausente → nenhum envio e aviso no log de inicialização; falha no envio ou tempo limite de 10 s → `AVISO_NAO_ENVIADO` em stderr e código de saída continua não zero
+- [ ] T257 [US7] Estender `infra/scripts/verificar-restauracao.sh` à v2: o destino recebe o grupo/login do agendador por `bps-preparar-agendador.sh` (senha por pipe) antes da promoção; privilégios do agendador presentes e iguais aos do banco recém-migrado; script do agendador recusa login de role técnica, igual ao do operador ou membro de `<banco>_operador`, e é idempotente (segunda execução sem erro)
+
+### Implementation
+
+- [ ] T258 [US7] `PapelExecutorOperacao` (`Operador`, `Agendador`) em `backend/src/Platform.Domain/Access/`; `PapelExecutor` em `RegistroOperacaoAcesso` (entidade, `Validar()`, configuração EF com CHECK `ck_operacoes_acesso_papel_executor`); papel no resultado de `VerificadorAutorizacaoOperador` (consulta dos dois grupos, `PAPEL_AMBIGUO`) e na porta `IVerificadorAutorizacaoOperador`; restrição do agendador a `sessao limpar` nos casos de uso; `papelExecutor` na saída JSON
+- [ ] T259 [US7] Gerar `dotnet ef migrations add PermissoesAgendadorSessoes` (sem tocar a inicial) e completar com o preenchimento `Operador`, remoção do default, CHECK e o bloco `DO $$` de verificação do grupo + GRANTs de data-model §10.4/§10.5; `Down` conforme §10.5; fixtures de teste (`backend/tests/Platform.IntegrationTests/Fixtures/`) criando o grupo e o login do agendador; `infra/docker/init-db.sh` chamando o trecho de `bps-preparar-agendador.sh` em instalação nova (variáveis `LOGIN_AGENDADOR`/`SENHA_AGENDADOR`); `bps-reaplicar-privilegios.sql` com os GRANTs do agendador (T254, T255, T257 verdes)
+- [ ] T260 [US7] Aviso de falha (G43, D51): porta `IAvisoFalhaAgendador` em `backend/src/Platform.Application/Access/Operations/Ports/`, `OpcoesAvisoFalha` em `backend/src/Platform.Application/Configuration/` (`TokenBotTelegram`, `IdChatTelegram`), implementação com `HttpClient` e tempo limite de 10 s em `backend/src/Platform.Operations/`, chamada no fluxo de `sessao limpar` só com o papel agendador, inclusive nas falhas antes da auditoria (T256 verde)
+- [ ] T261 [US7] Serviço `agendador` em `infra/dokploy/compose.publicacao.yaml` (imagem `bps-operations`, `command: ["sleep", "infinity"]`, `restart: unless-stopped`, conexão com `LOGIN_AGENDADOR`/`SENHA_AGENDADOR`, `OperacaoAcesso__LoginAutorizado=${LOGIN_AGENDADOR}`, variáveis do aviso, nenhuma credencial do operador) e `LOGIN_AGENDADOR`/`SENHA_AGENDADOR` no `postgres` (init de instalação nova); mesmas variáveis em `infra/compose.yaml`, `infra/.env.example` e `infra/dokploy/.env.publicacao.example`; `infra/scripts/preparar-acesso-local.ps1` gerando as do agendador; passo de `docker compose config` do CI confere que o `agendador` não recebe credencial de operador
+- [ ] T262 [US7] Atualizar `docs/operacao/publicacao.md` (passo privilegiado antes da pausa, job semanal tipo Compose no serviço `agendador`, variáveis do aviso) e marcar como implementados data-model §10 e operations §10; aceite P3 com gates completos e CIs verdes; após o merge, imagens **v2** publicadas e tag registrada no checkpoint
+
+**Checkpoint (P3)**: v2 na `main`; primeira migration incremental validada em banco novo e na atualização com dados; papel agendador e aviso testados.
+
+---
+
+## Phase 34: User Story 7 — Atualização da versão publicada e agendamento (Priority: P3)
+
+**Goal**: A e B atualizados da v1 para a v2 na ordem do FR-015, com os dois caminhos de recuperação do FR-032 exercitados, e a limpeza semanal agendada com aviso de falha (plan P4; quickstart §17). Branch `docs/l4-p4-atualizacao`. Depende das Phases 32 e 33.
+
+**Independent Test**: quickstart §17 com todos os resultados esperados.
+
+- [ ] T263 [US7] Confirmar o ensaio de restauração exigido antes da publicação com migration (NFR-009): os de T251/T252 valem se nenhuma publicação ocorreu depois deles; senão, repetir para a empresa afetada e registrar
+- [ ] T264 [US7] **B, caminho (a)**: pausa, cópia `pre-atualizacao`, migration v2 **sem** o passo privilegiado → falha com a mensagem do grupo ausente; histórico de B só com a inicial; `api` v1 religada e pronta; A sem interrupção. Depois a atualização correta de B: `bps-preparar-agendador.sh` antes da pausa, pausa, cópia, migration, Deploy da v2, `/health/ready`, log com a versão v2, conferência de dados e de privilégios de `runtime`/`operador` (consulta do guia), duração da pausa registrada
+- [ ] T265 [US7] **A, caminho (b)**: passo privilegiado, pausa, cópia, migration aplicada, Deploy da v2 com `Sessao__InatividadeMinutos=999` (não inicia) → `VERSAO_IMAGEM` de volta à v1, restauração da cópia pré-atualização no banco de preparo e `bps-promover-restauracao.sh … --substituir`, inativa → `sessao revogar-todas` → `acesso revisar` → reativação com a v1; dados no ponto da cópia e perda do intervalo registrada; depois a atualização correta de A para a v2 com a pausa registrada
+- [ ] T266 [US7] Agendamento (D50, D51): Schedule Job semanal tipo Compose no serviço `agendador` de A e de B; “Run” manual de cada um → `sucesso`, registro `LimparSessoes` com `PapelExecutor=Agendador` e o login do agendador, log da execução no Dokploy; o login do agendador em `conta criar` → `negado`; falha provocada em B (senha do agendador trocada só no serviço `agendador`) → aviso no Telegram sem segredo; senha restaurada e nova execução com sucesso
+- [ ] T267 [US7] Corrigir os guias com os achados de T263–T266 e escrever o “Registro do checkpoint P4” (ordem do FR-015, versões alcançadas, dados e permissões preservados, duração das pausas, os dois caminhos do FR-032, avisos)
+
+**Checkpoint (P4)**: A e B na v2 com a primeira migration incremental aplicada a partir da versão publicada; FR-032 (a) e (b) comprovados; limpeza agendada semanal com aviso.
+
+---
+
+## Phase 35: Polish L4 — documentação, aceite e evidências
+
+**Purpose**: SC-008 para publicação e recuperação e o registro final do aceite SC-007 com a regressão. Branch `docs/l4-aceite`.
+
+- [ ] T268 [US7] Atualizar `README.md` (seções de publicação e recuperação apontando para `docs/operacao/` e a ADR 0008; status da L4), `specs/001-fullstack-foundation/architecture.md` (visão de publicação: Compose por empresa, rede isolada, Traefik, R2, GHCR, agendador), `.github/pull_request_template.md` (impacto em publicação: migration incremental, scripts privilegiados, privilégios reaplicados) e o status da L4 em `plan.md`; conferir SC-008 (cada tópico de publicação e recuperação de FR-024 localizável); registrar o aceite **SC-007** no checkpoint abaixo: tempo total e por etapa, revisões publicadas (v1 e v2), pontos de assistência, dúvidas e trechos dos guias corrigidos; regressão SC-001–SC-006 e SC-009 pelos CIs das Phases 31 e 33; nota de que, antes da produção de um produto derivado, a execução deve ser repetida por operador que não escreveu os guias, sem assistência
+
+**Checkpoint (Polish L4)**: SC-007 aceito para a L4; SC-008 cobre publicação e recuperação; regressão verde.
+
+---
+
+## Dependencies & Execution Order (L4)
+
+- **Phase 30 (S0)**: depende da L3 na `main` (`6776afb`). T227 → T228 (gate) **bloqueia** a Phase 31; T229 em paralelo, bloqueia a Phase 32.
+- **Phase 31 (P1)**: testes T230–T236 primeiro → T237 → T238 → T239 → T240 (T239 e T240 no mesmo commit: o CHECK novo entra pela regeneração) → T241, T242 → T243 → T244 → T245, T246 → T247.
+- **Phase 32 (P2)**: depende de T247 e T229. T248 → T249 → T250 → T251 → T252 → T253.
+- **Phase 33 (P3)**: depende de T247 (pode correr em paralelo à Phase 32). T254–T257 → T258 → T259 → T260 → T261 → T262. Nunca regenerar a migration inicial (T235 falharia).
+- **Phase 34 (P4)**: depende de T253 e T262. T263 → T264 → T265 → T266 → T267.
+- **Phase 35 (Polish L4)**: depende da Phase 34.
+
+### Parallel Opportunities (L4)
+
+- Phase 31: T230–T236 (arquivos distintos); T241 e T242; T245 e T246.
+- Phase 33: T254–T256; desenvolvimento da Phase 33 enquanto a Phase 32 é executada no ambiente.
+
+## Implementation Strategy (L4)
+
+1. **S0** (T227–T229): decisões e pedido de recursos.
+2. **MVP L4 — P1 + P2** (T230–T253): versão publicável, publicação de A e B, cópias e ensaios. Já demonstra a parte de publicação e restauração do SC-007 e o NFR-009.
+3. **P3 + P4** (T254–T267): primeira migration incremental, atualização publicada com os dois caminhos de recuperação e agendamento.
+4. **Polish** (T268): documentação e aceite.
+
+### Notes (L4)
+
+- IDs L4: T227–T268. Nunca reutilizar.
+- A migration inicial é regenerada **uma única vez** na L4 (T240) e congelada; toda mudança de esquema seguinte é incremental, validada em banco novo e na atualização da versão publicada.
+- Restauração nunca no banco em uso: sempre `<banco>_restauracao` e promoção validada (D49).
+- Cada empresa usa só a própria Destination, bucket, token, job e login do agendador.
+- Evidências operacionais sem segredo; Gitleaks segue no CI.
 
 ---
 

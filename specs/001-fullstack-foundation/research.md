@@ -2,7 +2,8 @@
 
 **Date**: 2026-11-05 (esclarecimentos L2; decisões iniciais de 2026-10-13 preservadas)
 **Revisões**: 2026-11-08 (D21); 2026-11-23 (L3, D22–D30); 2026-11-24 (L2.1, D31–D33;
-delta L3, D34–D36); 2026-11-24, clarificações finais (D37 na L2.1, D38 na L3)
+delta L3, D34–D36); 2026-11-24, clarificações finais (D37 na L2.1, D38 na L3);
+2026-12-01 (L4, D40–D51)
 **Project**: `boilerplate-react-dotnet-sdd`
 **Context**: [spec.md](spec.md), [plan.md](plan.md) e
 [Constituição](../../.specify/memory/constitution.md).
@@ -1527,3 +1528,370 @@ L2.1 (D31–D33 e D37); D34–D36 e D38 prevalecem sobre D25/D28 no que divergir
 Em 2026-11-26 (G37), ADRs 0006/0007 aceitas: D24 e D35 revistos (TanStack Query e
 husky + lint-staged na L3) e D39 acrescentada (casca na L3; módulos no frontend a partir
 do primeiro módulo de negócio real).
+
+## Revisão L4 — 2026-12-01
+
+Escopo: publicação e recuperação (US7, FR-015, FR-029–FR-033, NFR-009, NFR-012 HSTS),
+conforme o recorte vigente e as clarificações de 2026-12-01 da [spec](spec.md). D01–D39
+continuam valendo; D40–D51 prevalecem sobre D10/D11 e sobre
+[operations §6](contracts/operations.md#6-recuperação-e-produção--l4-preservada) no que
+divergirem. Fatos do Dokploy conferidos em 2026-12-01 na documentação e no código-fonte
+(branch `canary`) da **v0.31.7**; onde a documentação não confirma, a decisão traz o
+“verificar no ensaio” correspondente.
+
+**Conflitos resolvidos**:
+(a) D11 e operations §6 falavam em “renovar epoch”: não existe epoch no código; a
+invalidação após restaurar é a revogação de todas as sessões por comando (D47).
+(b) O `infra/compose.yaml` usa `build:` e bind mount do `init-db.sh`; no Dokploy a VPS só
+baixa imagens (FR-030), então há um Compose de publicação próprio e uma imagem PostgreSQL
+com os scripts (D40, D41).
+(c) A imagem de migrations roda `dotnet ef database update` **sem** `--no-build`, o que
+compilaria na VPS (D42).
+(d) O limite de login particiona por IP; atrás do Traefik, sem proxy confiável, todos os
+clientes cairiam na mesma partição (D45).
+(e) O backup de Compose do Dokploy grava sem ACL e sem dono; restaurar não devolve os
+privilégios por role (D49).
+
+### D40 — Topologia de publicação no Dokploy (homologação)
+
+**Decision**: cada empresa é um serviço **Docker Compose** próprio no Dokploy (`bps-hml-a`,
+`bps-hml-b`), do tipo **Raw**, com o conteúdo de `infra/dokploy/compose.publicacao.yaml`
+do commit da versão publicada. O arquivo só usa `image:` (nunca `build:`), não publica
+portas e não tem bind mount. Serviços:
+
+| Serviço | Sempre ativo | Imagem | Rede | Observação |
+|---|---|---|---|---|
+| `postgres` | sim | `bps-postgres` | interna | volume nomeado; `mem_limit` 384m; healthcheck `pg_isready` |
+| `api` | sim | `bps-api` | interna + a do Traefik | `ASPNETCORE_ENVIRONMENT=Production`; `mem_limit` 512m; certificado de proteção de dados por *file mount* do Dokploy |
+| `agendador` (v2) | sim, ocioso (`sleep infinity`) | `bps-operations` | interna | só credenciais do agendador (D50) |
+| `migrations` | não (profile) | `bps-migrations` | interna | credencial do owner |
+| `operations` | não (profile) | `bps-operations` | interna | credencial do operador humano |
+
+“Isolated Deployments” ligado: o Dokploy cria a rede do Compose e liga o Traefik a ela,
+sem usar a `dokploy-network` compartilhada (D45). Domínio pela aba **Domains** do serviço
+`api`: `a.hml.<domínio>`/`b.hml.<domínio>`, HTTPS com Let's Encrypt (o código do Dokploy
+gera o router `web` com `redirect-to-https` e o `websecure` com `certresolver=letsencrypt`;
+**verificar** no “Preview Compose” e com `curl -I http://…`). Variáveis na aba
+Environment, mapeadas serviço a serviço por `${VAR}` (D10, sem `env_file` geral); o
+Dokploy grava o `.env` em texto plano em `/etc/dokploy/compose/<appName>/code/.env`
+(acesso ao host = acesso aos segredos; a VPS só é acessada pelo mantenedor).
+Comandos pontuais (`migrations`, `operations`) rodam por SSH no diretório do Compose:
+`docker compose -p <appName> --env-file .env run --rm <serviço> …`.
+
+**Rationale**: um Compose por empresa mantém o isolamento da ADR 0001 e permite atualizar
+ou voltar a tag de uma empresa sem tocar a outra (FR-030/FR-032). Raw evita dar ao Dokploy
+acesso ao repositório e amarra o arquivo à versão; a tag fica numa variável.
+
+**Alternatives considered**: Compose pelo provedor Git (o arquivo seguiria o `main`, não a
+versão publicada; exige credencial do repositório na VPS); serviço “Database” do Dokploy
+para o PostgreSQL (tiraria o banco do Compose da empresa e mudaria o modelo de roles do
+`init-db.sh`); um Compose com as duas empresas (viola a ADR 0001).
+
+### D41 — Imagens validadas no CI e registro privado
+
+**Decision**: workflow novo `.github/workflows/publicacao-imagens.yml`, disparado por
+`push` em `main` (mesmos caminhos dos CIs) e por `workflow_dispatch`, que **chama** os dois
+CIs existentes como workflows reutilizáveis (`workflow_call`) e só depois, com `needs` nos
+dois, constrói e publica quatro imagens no **GitHub Container Registry** privado:
+`ghcr.io/<dono>/bps-api`, `bps-migrations`, `bps-operations` e `bps-postgres`, todas com a
+mesma tag `sha-<12 hex do commit>` e rótulo OCI `org.opencontainers.image.revision`. Sem
+tag `latest`. `permissions: packages: write` só nesse job; login com `GITHUB_TOKEN` por
+`docker login --password-stdin`, sem action nova. Os dois CIs ganham `workflow_call` e
+perdem o gatilho `push: main` (o pipeline de `main` passa a ser este; `pull_request`
+continua igual), para não rodar duas vezes. O `ARG VERSAO_IMAGEM` vira
+`ENV Publicacao__VersaoImagem`, registrado no log de inicialização (`EventId 1003
+AplicacaoIniciada`) da API e dos hosts — nunca em resposta (NFR-012).
+
+O Dokploy puxa com um registro cadastrado em Settings → Registry (`ghcr.io`, usuário e
+**token clássico só com `read:packages`**; a doc do Dokploy cita `write:packages`, então
+**verificar** a leitura com o escopo mínimo). Login antes do deploy de Compose corrigido na
+v0.31.6. Os pacotes devem ficar **privados** (conferir a visibilidade após o primeiro push).
+
+**Rationale**: “versão validada” = imagem de um commit da `main` em que todos os checks
+bloqueantes passaram (FR-030). Com `workflow_call`, a mesma execução prova os checks e
+publica, mesmo quando só o frontend ou só o backend mudou.
+
+**Alternatives considered**: `workflow_run` dos dois CIs (cada um dispara sozinho e há
+commits que só acionam um deles por causa dos filtros de caminho); build no Dokploy
+(proibido pela spec e caro em RAM, [nota de capacidade](../../docs/notas/capacidade-vps.md));
+Docker Hub (outro provedor e outra conta, sem ganho); deploy automático por API do
+Dokploy (a atualização é empresa a empresa e com cópia antes, D46).
+
+### D42 — Migrations e operações sem compilar na VPS
+
+**Decision**: manter a imagem `bps-migrations` (SDK + `dotnet-ef` 10.0.15, projetos já
+compilados em Release no build da imagem) e executar
+`dotnet ef database update --no-build --configuration Release --project Platform.Infrastructure --startup-project App.Api --context AcessoTenantDbContext -- --tenant-id … --environment-id …`.
+O preflight (`PreflightMigracaoTenant`) e a factory de design continuam os mesmos. A
+imagem é grande (~1 GB), mas baixada uma vez por versão e compartilhada pelas empresas.
+
+**Rationale**: nenhuma mudança no caminho de migração já validado na L1–L3; `--no-build`
+elimina a compilação na VPS.
+
+**Alternatives considered**: `dotnet ef migrations bundle` (o repasse de argumentos após
+`--` para `CreateDbContext` está no código do EF 10, não na documentação; exigiria
+revalidar o preflight — reavaliar quando a imagem pesar); script SQL idempotente gerado
+no CI (perde o preflight de marcador e de histórico).
+
+### D43 — Grupo e login do agendador criados antes da migration
+
+**Decision**: o owner das migrations é `NOCREATEROLE`, então a migration incremental
+(data-model §10.5) **não cria** roles: ela só concede privilégios e falha (`RAISE
+EXCEPTION`, transação desfeita) se `<banco>_agendador` não existir. As roles são criadas
+por um passo privilegiado, `/usr/local/bin/bps-preparar-agendador.sh`, que já vem na
+imagem `bps-postgres` **desde a v1** e roda como superusuário **dentro do container
+PostgreSQL da empresa** (`docker exec -i <postgres> bps-preparar-agendador.sh <login>`),
+lendo a senha da entrada padrão (sem argumento ou variável, como G32). Idempotente: cria
+`<banco>_agendador` (NOLOGIN) e o login (`IN ROLE <banco>_agendador`) se não existirem,
+atualiza a senha se o login existir, concede `CONNECT` no banco e `USAGE` nos schemas,
+recusa login igual a role técnica, ao login do operador ou já membro de `<banco>_operador`.
+Em instalação nova, o `init-db.sh` da v2 chama o mesmo trecho. Roda **antes da pausa** da
+atualização (roles são do cluster e não entram na cópia do banco), o que encurta a pausa.
+
+**Rationale**: menor privilégio do owner preservado (NFR-002); o mesmo script serve a banco
+novo e a banco publicado; sem ele a migration falha de forma limpa — e é exatamente esse o
+caminho de “migration que falha” a exercitar (FR-032).
+
+**Alternatives considered**: dar `CREATEROLE` ao owner (amplia o privilégio de toda migration
+futura); criar as roles na própria migration conectando como superusuário (exigiria a senha
+do superusuário no container de migrations); concedendo ao grupo `operador` (o agendador
+poderia criar contas e conceder permissões, contra FR-033).
+
+### D44 — HSTS e não indexação emitidos pela API
+
+**Decision**: `MiddlewareCabecalhosSeguranca` acrescenta, fora de `Development`,
+`Strict-Transport-Security: max-age=31536000` (sem `includeSubDomains`, sem `preload`) a
+toda resposta, sem depender de `X-Forwarded-Proto`; com `Publicacao:NaoIndexar=true`,
+acrescenta `X-Robots-Tag: noindex, nofollow` a toda resposta. Sem `robots.txt` com
+`Disallow` (impediria o buscador de ver o `noindex`). O Traefik só faz TLS e o
+redirecionamento HTTP → HTTPS.
+
+**Rationale**: a spec pede verificação por teste (NFR-012); no backend o teste de contrato
+cobre todas as respostas, inclusive 404 JSON, health e arquivos estáticos. HSTS recebido por
+HTTP é ignorado pelo navegador (RFC 6797 §8.1), então emiti-lo sempre fora de Development
+é seguro e não exige confiar no proxy.
+
+**Alternatives considered**: middleware `headers` do Traefik por label (configuração
+espalhada no Compose, sem teste automatizado; continua possível para produto derivado);
+`UseHsts()` do ASP.NET (só emite em requisição HTTPS, que a API não vê atrás do proxy).
+
+### D45 — Rede isolada, proxy confiável e limite de login
+
+**Decision**: com “Isolated Deployments”, a rede do Compose da empresa contém só o Traefik e
+os containers dessa empresa. `CabecalhosEncaminhados:ProxiesConfiaveis` passa a aceitar
+redes CIDR (`KnownIPNetworks`) e recebe a sub-rede dessa rede (`REDE_PROXY_CIDR`, lida com
+`docker network inspect` no primeiro deploy e registrada). A verificação de publicação
+inclui: seis logins inválidos de um cliente recebem 429 enquanto outro cliente (outra rede)
+ainda recebe 401.
+
+**Rationale**: sem `X-Forwarded-For` confiável, o `RemoteIpAddress` é o do Traefik e o
+limite de 5 logins/min (ADR 0002) vira global para a empresa. O IP do Traefik muda ao
+reiniciar, por isso a lista de IPs exatos da L2 não basta.
+
+**Alternatives considered**: confiar na sub-rede da `dokploy-network` (compartilhada por
+todas as empresas e pelo próprio Dokploy); `KnownIPNetworks` vazio com
+`ForwardLimit` irrestrito (aceitaria cabeçalho forjado de qualquer origem).
+
+### D46 — Atualização por empresa com pausa curta e recuperação (FR-015, FR-032)
+
+**Decision**: o Compose não tem rollback nativo (PR #3879 do Dokploy recusado); a versão é a
+variável `VERSAO_IMAGEM`. Roteiro por empresa, uma de cada vez:
+
+1. Sem parar nada: conferir a cópia diária mais recente; executar o passo privilegiado (D43)
+   quando a nova versão exigir.
+2. **Pausa** (início do cronômetro): `docker stop` do container `api` da empresa; o
+   endereço passa a responder só o erro genérico do proxy (sem detalhe da aplicação).
+3. Cópia **pré-atualização**: “Run manual backup” da rotina `pre-atualizacao` (D48);
+   conferir o objeto no bucket.
+4. Migration com a imagem nova, por SSH: `VERSAO_IMAGEM=<nova> docker compose … run --rm
+   migrations …`.
+5. Na aba Environment, `VERSAO_IMAGEM=<nova>` (e variáveis novas), Compose atualizado se
+   mudou, **Deploy**; aguardar `/health/ready`; conferir o log `AplicacaoIniciada`.
+   Fim da pausa (registrado).
+
+Recuperação: **(a) migration falhou** (passo 4): a transação do EF desfaz tudo; religar a
+`api` antiga (`docker start`), conferir `/health/ready` e o histórico de migrations
+inalterado; registrar. **(b) versão nova falhou depois da migration** (passo 5): `VERSAO_IMAGEM`
+volta à tag anterior, `api` parada, restauração **substituindo** o banco da empresa pela
+cópia pré-atualização com o mesmo procedimento de D49 (instalação inativa, revogar,
+revisar, reativar), perda limitada ao intervalo. Sem migration reversa. Na L4, (a) é
+provocado em B executando a migration **antes** do passo privilegiado; (b) é provocado em A
+com uma configuração inválida só na versão nova (ex.: `Sessao__InatividadeMinutos=999`,
+que impede a inicialização). As demais empresas não param em nenhum momento.
+
+**Rationale**: realiza literalmente FR-032 e a clarificação da pausa curta; as duas falhas
+provocadas são reais (não simuladas) e reversíveis no ambiente de validação.
+
+**Alternatives considered**: blue/green com duas versões no mesmo banco (proibido pela spec:
+sem convivência); rollback por `Down` (proibido); manter a API no ar com `EstadoTenant=Inativo`
+durante a cópia (a sessão continuaria gravando uso durante a cópia).
+
+### D47 — Comandos de liberação após restauração
+
+**Decision**: dois comandos novos no host operacional, **na v1** (última regeneração da
+migration inicial, data-model §10.2), só para o papel operador e só com a instalação
+configurada como `Inativo`:
+
+- `sessao revogar-todas --id-tenant --id-ambiente`: revoga toda sessão com `RevogadaEm`
+  nulo, descartando o ticket, numa transação com o registro `RevogarTodasSessoes`; a saída
+  traz `quantidadeRevogada`.
+- `acesso revisar --id-tenant --id-ambiente`: nega (`SESSOES_NAO_REVOGADAS`) se houver
+  sessão não revogada com expiração efetiva futura; senão lista contas (id, email, nome,
+  ativa, bloqueio) e concessões (código, efetiva ou inerte) e grava o registro
+  `RevisarAcesso`. É a única saída do host que inclui email e nome — necessária para a
+  revisão humana e exibida só no terminal do operador (exceção registrada em operations §10).
+
+Reativar é mudar `EstadoTenant=Ativo` no Dokploy e fazer Deploy, depois da revisão; o
+procedimento registra quem e quando no registro do ensaio.
+
+**Rationale**: FR-031 exige revogar todas as sessões, listar contas e permissões e registrar
+a revisão antes de reativar, com autoria individual. Estar na v1 permite a recuperação (b)
+de D46 voltar a uma versão que já tem esses comandos. Exigir `Inativo` e a ordem
+revogar → revisar evita que um login entre entre os dois passos.
+
+**Alternatives considered**: `conta revogar-sessoes` conta a conta (lento e sujeito a
+esquecer contas); consulta SQL direta (sem auditoria); epoch de acesso (D11; não existe no
+código e duplicaria a revogação); um só comando que revoga e registra a revisão (registraria
+a revisão antes de o operador ler a lista).
+
+### D48 — Cópias no R2 pelo Dokploy (backup de Compose)
+
+**Decision**: backup **nativo de Compose** do Dokploy (aba Backups do Compose da empresa):
+serviço `postgres`, usuário `<banco>_owner` (o comando usa `-h localhost`, que o `pg_hba`
+padrão da imagem oficial aceita por `trust`), banco `<banco>`. O Dokploy executa
+`pg_dump -Fc --no-acl --no-owner … | gzip` e grava
+`<prefixo>/<appName>/<appName>-<nome>-<timestamp>.sql.gz` no destino. Por empresa, um
+**bucket R2 privado** (`bps-hml-a-copias`, `bps-hml-b-copias`), um **token de API do R2
+restrito a esse bucket** (Object Read & Write) e uma **Destination** própria no Dokploy.
+Três rotinas por empresa, cada uma com retenção própria do Dokploy (“Keep the latest N”,
+aplicada com `rclone delete` só nos arquivos da rotina):
+
+| Rotina | Prefixo | Cron (UTC) | Mantém |
+|---|---|---|---|
+| diária | `diaria` | `0 6 * * *` (03:00 BRT) | 7 |
+| semanal | `semanal` | `30 6 * * 0` | 4 |
+| pré-atualização | `pre-atualizacao` | sem execução periódica útil (`0 0 1 1 *`); usada por “Run manual backup” | 3 |
+
+Segunda barreira: regra de ciclo de vida do R2 por prefixo (`diaria/` 9 dias, `semanal/`
+35 dias, `pre-atualizacao/` 35 dias). Região/endpoint conforme a doc do Dokploy para R2;
+**verificar** com “Test” da Destination e, antes do primeiro uso, que o token lista e apaga
+(a retenção depende disso). O R2 criptografa em repouso; o Dokploy não cifra o arquivo
+(aceito na homologação, com dados sintéticos; produto derivado reavalia). Key ring e
+certificado de proteção de dados não são copiados (FR-031).
+
+**Rationale**: cumpre a clarificação (R2, bucket e chave por empresa, destino próprio no
+Dokploy, descarte automático) sem script próprio de backup; 7 diárias + 4 semanais vêm de
+duas rotinas com prefixos distintos.
+
+**Alternatives considered**: script `pg_dump` + `rclone` próprio no host (mais código a
+manter; o Dokploy já faz e notifica); backup de volume do PostgreSQL (cópia física, exige
+parar o container e não permite restaurar uma empresa por banco lógico); só ciclo de vida
+do R2 (não distingue 7 diárias de 4 semanais sem prefixos).
+
+### D49 — Restauração com validação do alvo
+
+**Decision**: a restauração do Dokploy roda `rclone cat … | gunzip | pg_restore -O --clean
+--if-exists -d <banco digitado>` e **sobrescreve** o banco indicado, sem conferir de quem é a
+cópia. Por isso ela nunca aponta para o banco em uso: o procedimento sempre restaura num
+**banco de preparo** e só o promove depois de validar o alvo, com três scripts da imagem
+`bps-postgres` executados como superusuário no container PostgreSQL de destino:
+
+1. `bps-preparar-restauracao.sh`: cria `<banco>_restauracao` vazio, de dono `<banco>_owner`
+   (recusa se já existir).
+2. Restauração do Dokploy (Compose de destino → Backups → Restore), escolhendo a Destination
+   **da mesma empresa**, a cópia, o banco `<banco>_restauracao` e o usuário `<banco>_owner`.
+3. `bps-promover-restauracao.sh <IdTenant> <IdAmbiente> [--substituir]`: lê
+   `foundation.identidade_banco` do banco de preparo; diverge dos argumentos (tirados do
+   registro da instalação fora da VPS) → apaga o preparo e sai com erro, **sem tocar no
+   destino** (edge case “empresa ou ambiente errado”). Confere → exige `<banco>` sem tabelas
+   (ensaio em destino novo) ou, com `--substituir` (recuperação (b) de D46), sem conexões
+   ativas; renomeia o `<banco>` atual para `<banco>_anterior_<UTC>`, promove o preparo para
+   `<banco>` e **reaplica os privilégios** da versão (`bps-reaplicar-privilegios.sql`, o
+   mesmo conjunto de GRANTs das migrations até a versão da imagem, inclusive o do
+   agendador na v2), porque a cópia vem sem ACL. O banco anterior só é apagado à mão depois
+   da liberação.
+
+Depois: migrations da versão em execução (aplica o que faltar se a cópia for de versão
+anterior; nada, se for da mesma), `api` com `EstadoTenant=Inativo`, `sessao revogar-todas`,
+`acesso revisar`, conferência do conteúdo e reativação (D47).
+**Ensaio** (NFR-009, SC-007): Compose separado `bps-hml-a-ensaio`, mesmo Compose de
+publicação, mesmas `IdTenant`/`IdAmbiente`/`BANCO_APP` de A (o marcador precisa conferir),
+segredos e certificado próprios, domínio `ensaio-a.hml.<domínio>`; nunca o banco em uso nem o
+da outra empresa. Prova do ponto de recuperação: conta sintética `antes-<data>` criada antes
+da cópia manual e `depois-<data>` criada depois — a restauração tem a primeira e não a
+segunda. Prova de não alterar B: “impressão” de B (contagem por tabela e maior
+`RegistradaEm`, `bps-impressao-banco.sh`) igual antes e depois. Ao fim, o Compose de ensaio
+é removido (com volumes).
+
+Garantia automatizada: `infra/scripts/verificar-restauracao.sh` (job do Backend CI) sobe
+`bps-postgres`, aplica as migrations com dados sintéticos, gera a cópia com **o mesmo
+comando do Dokploy**, restaura com o mesmo `pg_restore`, tenta promover com a identidade de B
+(recusado, destino intacto), promove com a de A e compara `information_schema.role_table_grants`
+do banco restaurado com o de um banco recém-migrado (iguais), e a API sobe pronta.
+
+**Rationale**: separa “trazer a cópia” (Dokploy, já conectado ao R2 da empresa) de “aceitar a
+cópia” (validação do marcador antes de qualquer alteração no destino). O teste do CI impede
+que a lista de GRANTs do script divirja das migrations.
+
+**Alternatives considered**: restaurar direto no banco de destino (o `--clean` apagaria
+dados antes de qualquer validação); script próprio com `rclone` no container (credencial do
+R2 dentro do PostgreSQL); `pg_dump` sem `--no-acl` (exigiria backup próprio, D48).
+
+### D50 — Agendamento semanal de `sessao limpar`
+
+**Decision**: Schedule Job do Dokploy do tipo **Compose**, serviço `agendador`, cron
+`0 7 * * 1` (UTC), comando
+`dotnet /app/Platform.Operations.dll sessao limpar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente"`
+(o Dokploy executa `docker exec <container> sh -c "<cmd>"`; o container precisa estar em
+execução, por isso o serviço `agendador` fica ativo e ocioso). O container `agendador` recebe
+**só** a conexão com o login do agendador, `OperacaoAcesso__LoginAutorizado` igual a esse
+login e as variáveis do aviso (D51); nenhuma credencial de operador humano. O verificador de
+autorização (data-model §10.3) aceita o grupo `<banco>_agendador` **somente** em
+`sessao limpar` e grava `PapelExecutor = Agendador`; nos demais comandos, nega
+(`AUTORIZACAO_NEGADA`). Cada execução fica no log de execuções do Dokploy e no histórico
+de operações.
+
+**Rationale**: atende a clarificação (Schedule Jobs, semanal, login exclusivo, sem execução
+manual recorrente) com a única forma de job de Compose que o Dokploy oferece.
+
+**Alternatives considered**: job “Server”/“Dokploy Server” com `docker compose run` (expõe o
+socket Docker ao job e sobe container a cada semana); cron no host (fora do painel, sem log no
+Dokploy); `IHostedService` na API (proibido por FR-033).
+
+### D51 — Avisos de falha (cópia e limpeza)
+
+**Decision**: canal do mantenedor = **bot do Telegram** (chat privado). Cópias: notificação
+nativa do Dokploy “Database Backup” (dispara em sucesso e em erro, também para backup de
+Compose), provedor Telegram. Limpeza: o Dokploy **não** notifica job com falha; por isso o
+próprio `Platform.Operations`, quando executado pelo papel agendador e o resultado não for
+`sucesso` (inclusive negação, falha de conexão ou de autenticação e retenção inválida),
+envia por `HttpClient` (sem pacote novo) uma mensagem fixa ao Telegram com código do
+resultado, `IdTenant` e `idOperacao` — sem segredo, email, nome ou dado de negócio — e sai com
+código não zero. Configuração no container `agendador`: `AvisoFalha:TokenBotTelegram` e
+`AvisoFalha:IdChatTelegram` (segredos; ausentes = aviso desligado, com aviso no log de
+inicialização). Falha ao enviar o aviso vai para stderr, sem mudar o código de saída.
+Na L4, provocar: (1) cópia com a Destination apontando para um token revogado → aviso do
+Dokploy chega; (2) agendador com senha errada → aviso do host chega. Conferir em ambos que a
+mensagem não contém segredo (o `errorMessage` do Dokploy vai cru; a v0.31.0 passou a
+omitir credenciais do S3 nos logs — **verificar** na falha provocada).
+
+**Rationale**: um único canal para os dois tipos de falha, sem consulta manual ao log
+(NFR-009). Risco residual registrado: se o container `agendador` não existir, o `docker exec`
+falha antes do host e só o log do Dokploy registra — mitigado por `restart: unless-stopped`
+e pela conferência do serviço na verificação de cada deploy.
+
+**Alternatives considered**: e-mail (exigiria SMTP também no host operacional);
+serviço de “dead man’s switch” externo (terceiro novo, Constituição X; cobre o container
+ausente — reavaliar para produção); wrapper com `curl` (a imagem `aspnet` não tem `curl` e
+instalá-lo amplia a imagem).
+
+### Fechamento da pesquisa L4
+
+Não há `NEEDS CLARIFICATION`. Itens marcados “verificar” (região do R2 no Dokploy, escopo
+mínimo do token do GHCR, list/delete do token do R2, redirecionamento HTTP → HTTPS no
+Compose, segredo na notificação de backup, restauração com usuário owner) são conferidos na
+primeira publicação (Phase 32) e registrados no checkpoint; divergência que mude o desenho
+volta ao mantenedor. Decisões que alteram a L1–L3 já entregue (última regeneração da
+migration inicial na v1, CIs como workflows reutilizáveis, aviso por HTTP no host
+operacional, CIDR em `ProxiesConfiaveis`) dependem do gate S0 (plano, Phase 30 de
+[tasks.md](tasks.md)) e da [ADR 0008](../../docs/adr/0008-publicacao-e-recuperacao-no-dokploy.md).

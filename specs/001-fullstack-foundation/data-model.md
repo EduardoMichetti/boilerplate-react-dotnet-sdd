@@ -8,6 +8,8 @@
 2026-11-24 — **L2.1**: sessão por inatividade + teto absoluto (§6, §7, §8; research
 D31–D33) e migration inicial regenerada (D32); delta L3: descrições de permissão e
 estado `reautenticando` da interface (§9; D34–D36).
+2026-12-01 — **L4**: última regeneração da migration inicial, congelamento, primeira
+migration incremental (agendador), comandos de liberação após restauração e cópias (§10).
 **Status**: design L2, em **construção do zero**: nada foi publicado e não há
 dados. Todo o modelo abaixo é novo e o esquema é criado por uma migration inicial
 única (ver §8). Nomes seguem a Constituição 2.2.0.
@@ -517,3 +519,130 @@ O estado existe só em memória da aba e se perde ao fechá-la.
 Instantes recebidos (UTC) são exibidos no fuso do navegador (§5); a tela de contexto
 mostra o teto (`sessionExpiresAt`) e a regra de inatividade
 (`sessionIdleTimeoutMinutes`) como texto estático.
+
+## 10. L4 — publicação, recuperação e primeira migration incremental
+
+**Revisão 2026-12-01** (plano L4, [research D40–D51](research.md#revisão-l4--2026-12-01)).
+As seções 1–9 continuam valendo. A L4 tem **duas versões publicadas** com efeito no banco:
+
+| Versão | Mudança de esquema | Por quê |
+|---|---|---|
+| **v1** (Phase 31) | **Última regeneração** da migration inicial (D32): o CHECK `ck_operacoes_acesso_tipo_operacao` ganha `RevogarTodasSessoes` e `RevisarAcesso`. Depois dela, a migration inicial fica **congelada** (§10.6). | A restauração (FR-031) precisa revogar todas as sessões e registrar a revisão de acesso já na versão publicada primeiro, porque a recuperação de uma atualização com falha volta para essa versão (FR-032, [D47](research.md#d47--comandos-de-liberação-após-restauração)). Ainda não há publicação com dados, então a spec permite regenerar (FR-015). |
+| **v2** (Phase 33) | **Primeira migration incremental** `PermissoesAgendadorSessoes` (§10.5), aplicada sobre bancos v1 publicados com dados sintéticos. | FR-015 e FR-033: grupo do agendador com acesso só à limpeza de sessões e ao registro da execução. |
+
+### 10.1 Configuração acrescentada (API e hosts)
+
+| Nome | Regra |
+|---|---|
+| `Publicacao:NaoIndexar` | **API**. `true` ou `false` (sem diferença de caixa); ausente ou vazio = `false`; outro valor impede a inicialização com diagnóstico que cita só a chave. `true` acrescenta `X-Robots-Tag: noindex, nofollow` a **toda** resposta (interface, API, health, OpenAPI e erros). Obrigatória `true` nos endereços `hml` (FR-029); produto em produção usa `false` ou omite. |
+| `Publicacao:VersaoImagem` | **API, migrations e operations**. Gravada na imagem pelo CI (`ARG VERSAO_IMAGEM` → `ENV Publicacao__VersaoImagem`), nunca definida pelo operador. Formato `sha-` + 12 hexadecimais minúsculos do commit; ausente = `local`. Aparece **somente** no log de inicialização (`EventId 1003 AplicacaoIniciada`, `Information`, com `VersaoImagem` e o nome do ambiente) e no rótulo OCI da imagem; nenhuma resposta HTTP a expõe (NFR-012). O `buildId` opaco de `/api/v1/tenant` não muda. |
+| `CabecalhosEncaminhados:ProxiesConfiaveis` | **Revisão L4** (aditiva). Além de endereços IP, aceita redes em notação CIDR (`10.0.12.0/24`), registradas em `KnownIPNetworks`; entrada inválida impede a inicialização (regra existente). Vazio continua significando “não processar `X-Forwarded-*`”. Na publicação, recebe a sub-rede da rede **isolada** do Compose da empresa, onde só estão o Traefik e os containers dessa empresa ([D45](research.md#d45--rede-isolada-proxy-confiável-e-limite-de-login)); assim o limite de login volta a ser por cliente, não global. |
+| HSTS | **Sem chave**. Fora de `Development`, toda resposta leva `Strict-Transport-Security: max-age=31536000` — sem `includeSubDomains` e sem `preload` (NFR-012). Em `Development` (stack local por HTTP no loopback e E2E) o cabeçalho não é enviado. O navegador ignora o cabeçalho recebido por HTTP (RFC 6797 §8.1); por isso a API não depende de `X-Forwarded-Proto` para emiti-lo ([D44](research.md#d44--hsts-e-não-indexação-emitidos-pela-api)). |
+| `OperacaoAcesso:LoginAutorizado` | **Revisão L4**. Continua sendo o login PostgreSQL individual exato esperado pelo host operacional. No container do agendador, recebe o login do agendador; o papel (operador ou agendador) é lido do banco, não da configuração (§10.3). |
+
+Variáveis novas do Compose de publicação (nomes; valores só no Dokploy e no registro
+privado do mantenedor, FR-031): `REGISTRO_IMAGENS`, `VERSAO_IMAGEM`, `LOGIN_AGENDADOR`,
+`SENHA_AGENDADOR` (v2), `REDE_PROXY_CIDR`, além das já existentes de `infra/.env.example`.
+`LOGIN_AGENDADOR` segue `^[a-z][a-z0-9_]{0,62}$`, é distinto das roles técnicas e de
+`LOGIN_OPERADOR_ACESSO`; recomendado `<BANCO_APP>_agendador_<n>`.
+
+### 10.2 Tipos de operação acrescentados (v1)
+
+`TipoOperacao` (G7, texto) passa a aceitar, além dos oito da §7:
+
+| Tipo | Campos | Regra |
+|---|---|---|
+| `RevogarTodasSessoes` | sem `IdUsuarioAlvo`, sem `CodigoPermissao`, sem campos de limpeza | Comando `sessao revogar-todas` ([operations §10](contracts/operations.md#10-l4--publicação-recuperação-e-agendador)). Exige instalação configurada como `Inativo`; revoga, na mesma transação do registro, toda sessão com `RevogadaEm` nulo (ticket descartado, `Versao` conferida, sem `ExecuteUpdate`). A quantidade revogada vai só na saída do comando. |
+| `RevisarAcesso` | idem | Comando `acesso revisar`. Exige instalação `Inativo` e **nenhuma** sessão não revogada com expiração efetiva futura (senão `negado`, `SESSOES_NAO_REVOGADAS`), o que impõe a ordem revogar → revisar. Lista contas e permissões na saída e grava o registro da revisão. |
+
+CHECK `ck_operacoes_acesso_limpeza` inalterado (os dois tipos novos ficam no ramo “não
+limpeza”, com os três campos nulos). `RevogarTodasSessoes` e `RevisarAcesso` só podem ser
+executados pelo papel `Operador` (§10.3).
+
+### 10.3 Papel do executor no histórico (v2)
+
+`access.operacoes_acesso` ganha a coluna `PapelExecutor`:
+
+| Campo | Tipo / regra |
+|---|---|
+| `PapelExecutor` | `character varying(16)` não nulo, persistido como texto de um enum fechado `PapelExecutorOperacao` (`Operador`, `Agendador`). Determinado na verificação de autorização pelo grupo PostgreSQL do login conectado (`pg_has_role(current_user, current_database() \|\| '_operador' \| '_agendador', 'MEMBER')`), nunca por argumento. Linhas existentes recebem `Operador` na migration. |
+
+CHECK `ck_operacoes_acesso_papel_executor`: `"PapelExecutor" IN ('Operador', 'Agendador')
+AND ("PapelExecutor" = 'Operador' OR "TipoOperacao" = 'LimparSessoes')`. O registro
+continua com `LoginOperador` (o login individual do agendador, quando for o caso) e nunca
+com autoria `Sistema` (FR-033). Login membro dos **dois** grupos é negado
+(`PAPEL_AMBIGUO`) antes de qualquer gravação.
+
+### 10.4 Identidades PostgreSQL por instalação (após v2)
+
+| Role | Tipo | Criada por | Privilégios de tabela (emitidos pela migration) |
+|---|---|---|---|
+| `<banco>_owner` | LOGIN, `NOCREATEROLE` | init do banco | dono dos schemas; aplica migrations |
+| `<banco>_runtime` | LOGIN | init do banco | inalterados (§7, G6) |
+| `<banco>_operador` | grupo NOLOGIN | init do banco | inalterados |
+| login do operador | LOGIN, `IN ROLE <banco>_operador` | init do banco | herda do grupo |
+| **`<banco>_agendador`** | **grupo NOLOGIN** (v2) | **passo privilegiado** (§10.5) ou init do banco em instalação nova | `USAGE` em `foundation` e `access`; `SELECT` em `foundation.identidade_banco` e `foundation."__EFMigrationsHistory"`; `SELECT, DELETE` em `access.sessoes_autenticacao`; `INSERT` em `access.operacoes_acesso`. **Sem** `UPDATE` em sessões e sem acesso a `usuarios`, `permissoes_usuario` e tabelas auxiliares do Identity. |
+| **login do agendador** | **LOGIN, `IN ROLE <banco>_agendador`** (v2) | idem | herda do grupo; nunca membro de `<banco>_operador` |
+
+Todas com `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`. `CONNECT` no
+banco e `USAGE` nos schemas para o grupo do agendador são concedidos pelo mesmo passo
+que cria a role.
+
+### 10.5 Migration incremental `PermissoesAgendadorSessoes` (v2)
+
+Gerada com `dotnet ef migrations add PermissoesAgendadorSessoes` depois do congelamento.
+Conteúdo, numa única transação do EF:
+
+1. `AddColumn PapelExecutor` com valor `Operador` para as linhas existentes, seguido da
+   remoção do valor padrão (o modelo não tem default) e do CHECK
+   `ck_operacoes_acesso_papel_executor`.
+2. Bloco `DO $$` no padrão G6: `RAISE EXCEPTION` se `current_database() || '_agendador'`
+   não existir (“crie o grupo do agendador pelo passo privilegiado antes da migration”);
+   depois os `GRANT`s da §10.4 para o grupo. Nenhum privilégio de `runtime` ou `operador`
+   muda.
+3. `Down` existe por exigência do EF (remove CHECK, coluna e privilégios), mas **não** é
+   meio de recuperação (FR-032): a volta é pela cópia pré-atualização.
+
+Pré-condição no banco publicado: o owner não tem `CREATEROLE`, então o grupo e o login do
+agendador são criados **antes** da migration por um passo privilegiado, executado como
+superusuário **dentro do container PostgreSQL da própria empresa**
+(`/usr/local/bin/bps-preparar-agendador.sh`, idempotente; [D43](research.md#d43--grupo-e-login-do-agendador-criados-antes-da-migration)).
+Em instalação nova, o init do banco cria as mesmas roles. Sem o passo, a migration falha
+na verificação do item 2 e a transação desfaz tudo — o banco continua na versão v1, que é o
+caminho de “migration que falha” do FR-032.
+
+### 10.6 Congelamento da migration inicial
+
+A partir da v1 publicada, `20<timestamp>_EsquemaInicialAcessoTenant` (gerada na Phase 31)
+não muda mais. Teste de integração bloqueante gera o script SQL idempotente da migration
+inicial (`IMigrator.GenerateScript`, de `0` até ela) e compara seu SHA-256 com o valor
+registrado em `backend/tests/Platform.IntegrationTests/Tenancy/MigracaoInicialCongelada.sha256`;
+divergência falha com a mensagem “migration inicial congelada desde a primeira publicação:
+crie uma migration incremental”. O valor é gravado uma única vez, no commit da v1.
+
+Validação da v2 (testes com PostgreSQL real, bancos A e B):
+
+- **Banco novo**: cadeia completa (inicial + incremental) com as roles do init; reaplicação
+  sem efeito.
+- **Atualização da versão publicada**: A e B migrados só até a inicial, com dados
+  sintéticos (contas, concessões, sessões válidas e revogadas, registros de operação de
+  todos os tipos); privilégios de `runtime` e `operador` capturados de
+  `information_schema.role_table_grants`; grupo e login do agendador criados; migração de
+  **A** até a incremental. Depois: histórico de A com as duas migrations; contagens e valores
+  de A idênticos; registros antigos com `PapelExecutor = 'Operador'`; privilégios de
+  `runtime`/`operador` idênticos; privilégios do agendador exatamente os da §10.4; **B
+  intacto** (ainda só na inicial, mesmos dados). Em seguida B também é migrado.
+- **Falha**: sem o grupo do agendador, a migração de A falha com a mensagem do item 2 e A
+  continua só com a migration inicial, sem a coluna e com os dados intactos.
+- Tooling aceita o prefixo (inicial) e aplica o restante; runtime/readiness da v2 recusam
+  banco só com a inicial (cadeia incompleta) e a v1 recusa banco com a incremental
+  (migration desconhecida) — regra existente da §8, agora exercitada.
+
+### 10.7 Cópias e ensaios (artefatos fora do banco)
+
+| Artefato | Regra |
+|---|---|
+| Cópia lógica | Uma por banco de empresa, no formato e com o nome definidos em [D48](research.md#d48--cópias-no-r2-pelo-dokploy-backup-de-compose). Inclui todas as tabelas da aplicação, inclusive contas, concessões, sessões, histórico de operações e marcador `foundation.identidade_banco`. Não inclui o key ring nem o certificado de proteção de dados. |
+| Prefixos no bucket da empresa | `diaria/` (7 mais recentes), `semanal/` (4 mais recentes) e `pre-atualizacao/` (3 mais recentes); regra de ciclo de vida do R2 como segunda barreira (D48). |
+| Registro do ensaio | Uma linha por ensaio em `docs/operacao/ensaios-restauracao.md` (versionado, sem segredos): data, empresa, cópia usada (prefixo e nome do objeto), revisão publicada, tempo de cada etapa e total comparado ao RTO de 4 h, resultado, assistência e trechos do guia corrigidos (SC-007). |
+| Registro por instalação fora da VPS | Lista (sem valores no repositório) de `docs/operacao/publicacao.md`: `IdTenant`, `IdAmbiente`, `NomeExibicaoTenant`, `BANCO_APP`, endereço `hml`, logins e senhas técnicas (`SENHA_SUPERUSUARIO_POSTGRES`, `SENHA_OWNER`, `SENHA_RUNTIME`, operador, agendador), chave do R2 da empresa e credencial de leitura do registro de imagens. A chave e o certificado de proteção de dados **não** entram (FR-031). |
