@@ -7,6 +7,9 @@ A subseção “Expiração e uso da sessão (L2.1)” da §4 é o **alvo L2.1**
 implementar e validar antes da L3. §7–§9 são o **alvo L3** (design 2026-11-23, research
 D22–D30 e D34–D36), ainda não implementado. `openapi.json` só é atualizado junto com cada
 rota/campo (o teste de contrato exige versão igual à servida); o delta 2.1.0 está na §4. Interface: [ui.md](ui.md).
+**L4 (2026-12-01)**: [§10](#10-l4--publicação-recuperação-e-agendador) é o alvo L4 (cabeçalhos
+HSTS/`X-Robots-Tag`, log de versão, comandos de liberação após restauração, papel agendador,
+scripts privilegiados); substitui a §6.
 **References**: [plano](../plan.md), [modelo](../data-model.md),
 [API L2 entregue](openapi.json),
 [quickstart](../quickstart.md).
@@ -405,6 +408,10 @@ Não usar rollback destrutivo automático ou presumir que reverter imagem desfaz
 RPO/RTO/retenção/responsáveis e teste de restauração são gates antes de produção.
 L2 prepara as verificações de epoch e persistência de chaves, mas não executa deploy.
 
+> **L4 (2026-12-01)**: esta seção é substituída pela [§10](#10-l4--publicação-recuperação-e-agendador).
+> Não existe epoch de acesso no código; a invalidação após restaurar é `sessao revogar-todas`
+> ([D47](../research.md#d47--comandos-de-liberação-após-restauração)).
+
 ## 7. Contrato HTTP L3
 
 Alvo L3. As cinco rotas L2 e a ordem G2 (§4) permanecem; mudanças abaixo são aditivas.
@@ -530,3 +537,101 @@ versão maior (FR-021).
 Host operacional: `permissao conceder` aceita somente código do catálogo efetivo
 (fora → resultado `PERMISSAO_DESCONHECIDA`, existente); `permissao revogar` aceita código
 de formato válido existente na conta, inclusive inerte. Demais regras da §5 inalteradas.
+
+## 10. L4 — publicação, recuperação e agendador
+
+**Revisão 2026-12-01** (plano L4; research [D40–D51](../research.md#revisão-l4--2026-12-01);
+[data-model §10](../data-model.md#10-l4--publicação-recuperação-e-primeira-migration-incremental)).
+**Alvo L4**, ainda não implementado. Nenhuma rota HTTP nova: `openapi.json` continua 2.3.0
+(cabeçalhos de resposta não fazem parte do documento).
+
+### 10.1 Cabeçalhos HTTP acrescentados
+
+| Cabeçalho | Quando | Valor exato |
+|---|---|---|
+| `Strict-Transport-Security` | toda resposta fora de `Development` (interface, API, erros, health, OpenAPI, estáticos) | `max-age=31536000` |
+| `X-Robots-Tag` | toda resposta com `Publicacao:NaoIndexar=true` | `noindex, nofollow` |
+
+Os cabeçalhos de ui.md/§8 (CSP, `nosniff`, `Referrer-Policy`, cache) não mudam. Em
+`Development` nenhum dos dois é enviado sem configuração. Teste de contrato cobre as três
+combinações (Development; Production sem e com `NaoIndexar`) em `/`, `/assets/*`,
+`/api/v1/tenant`, 404 JSON, `/health/live` e `/openapi/v1.json`.
+
+### 10.2 Log de inicialização
+
+API, `migrations` (factory de design) e `Platform.Operations` registram uma vez, ao iniciar,
+`EventId 1003 AplicacaoIniciada` (`Information`) com `VersaoImagem` (`sha-<12 hex>` ou
+`local`) e o nome do ambiente. Sem conexão, segredo, `IdTenant` ou endereço. O `buildId` de
+`/api/v1/tenant` continua opaco (NFR-012).
+
+### 10.3 Host operacional — comandos acrescentados (v1)
+
+```text
+sessao revogar-todas --id-tenant UUID --id-ambiente UUID
+acesso revisar --id-tenant UUID --id-ambiente UUID
+```
+
+Mesmas regras de preflight, autoria, transação e saída JSON da §5, com:
+
+| Regra | `sessao revogar-todas` | `acesso revisar` |
+|---|---|---|
+| Papel | operador (agendador → `negado`, `AUTORIZACAO_NEGADA`) | idem |
+| Estado da instalação | `EstadoTenant=Inativo` na configuração do host; `Ativo` → `negado`, `INSTALACAO_ATIVA`, registrado | idem |
+| Pré-condição | — | nenhuma sessão com `RevogadaEm` nulo e expiração efetiva futura; senão `negado`, `SESSOES_NAO_REVOGADAS`, registrado |
+| Efeito | revoga toda sessão com `RevogadaEm` nulo (ticket descartado, `Versao` conferida, sem `ExecuteUpdate`), numa transação com o registro | nenhum efeito em contas, concessões ou sessões |
+| Registro | `RevogarTodasSessoes` (`Sucesso`/`Falha`) | `RevisarAcesso` (`Sucesso`) |
+| Saída extra (stdout) | `quantidadeRevogada` | `contas`: lista ordenada por email de `{ idUsuario, email, nomeExibicao, ativa, bloqueadaAte, permissoes: [{ codigo, efetiva }] }` |
+| Conflito | `CONFLITO_CONCORRENTE` se uma sessão mudar durante a revogação; rollback total, registro `Falha`, saída não zero | — |
+
+`acesso revisar` é a **única** saída do host com email e nome (exceção à regra “sem
+email/nome” da §5), porque a revisão é humana; a lista não vai para o registro no banco
+nem para stderr. `efetiva` = código presente no catálogo efetivo (§9); concessão inerte
+aparece com `efetiva=false`.
+
+### 10.4 Host operacional — papel agendador (v2)
+
+- O verificador de autorização determina o papel pelo grupo PostgreSQL do login conectado:
+  `<banco>_operador` → `Operador`; `<banco>_agendador` → `Agendador`; nenhum → `negado`
+  (`AUTORIZACAO_NEGADA`); os dois → `negado` (`PAPEL_AMBIGUO`). Demais verificações da §5
+  (`session_user = current_user`, login igual a `OperacaoAcesso:LoginAutorizado`, alvo e
+  marcador) inalteradas.
+- `Agendador` só executa `sessao limpar`; qualquer outro comando → `negado`
+  (`AUTORIZACAO_NEGADA`), registrado com `PapelExecutor = Agendador` quando o alvo foi
+  validado. Os privilégios do grupo (data-model §10.4) também impedem no banco.
+- O registro de `sessao limpar` grava `PapelExecutor` e `LoginOperador` (o login do
+  agendador); a saída JSON ganha `papelExecutor`.
+- **Aviso de falha** (D51): com o papel `Agendador` e resultado diferente de `sucesso` —
+  inclusive falha antes da auditoria (conexão, autenticação, retenção inválida) —, se
+  `AvisoFalha:TokenBotTelegram` e `AvisoFalha:IdChatTelegram` estiverem definidos, o host
+  envia `POST https://api.telegram.org/bot<token>/sendMessage` com
+  `{ "chat_id": …, "text": "Falha na limpeza agendada de sessões — tenant <IdTenant>, código <CODIGO>, operação <idOperacao>" }`,
+  com tempo limite de 10 s. Sem segredo, email, nome ou mensagem de exceção no texto. Falha no
+  envio → stderr (`AVISO_NAO_ENVIADO`); o código de saída continua não zero. O papel
+  `Operador` nunca envia aviso (o operador vê o resultado no terminal).
+
+### 10.5 Scripts privilegiados da imagem `bps-postgres`
+
+Executados como superusuário **dentro** do container PostgreSQL da própria empresa
+(`docker exec -i <container> <script> …`). Saída só com nomes de banco/roles e resultado,
+nunca senha; código não zero em qualquer falha, sem efeito parcial.
+
+| Script | Uso | Regras |
+|---|---|---|
+| `bps-preparar-agendador.sh <login>` | antes da migration v2 (D43) e no init de instalação nova | senha pela entrada padrão (prompt sem eco em TTY; uma linha com entrada redirecionada); idempotente; recusa login fora de `^[a-z][a-z0-9_]{0,62}$`, igual a role técnica, igual ao login do operador ou membro de `<banco>_operador` |
+| `bps-preparar-restauracao.sh` | antes da restauração (D49) | cria `<banco>_restauracao` vazio, dono `<banco>_owner`; recusa se existir |
+| `bps-promover-restauracao.sh <IdTenant> <IdAmbiente> [--substituir]` | depois da restauração | marcador do preparo diferente dos argumentos → apaga o preparo e sai com `ALVO_DIVERGENTE`, destino intacto; destino com tabelas sem `--substituir` → `DESTINO_NAO_VAZIO`; com `--substituir` e conexões no destino → `DESTINO_EM_USO`; senão renomeia o destino para `<banco>_anterior_<AAAAMMDDTHHMMSSZ>`, promove o preparo e reaplica `bps-reaplicar-privilegios.sql` |
+| `bps-impressao-banco.sh` | antes/depois do ensaio, na outra empresa | contagem por tabela da aplicação e maior `RegistradaEm`/`CriadoEm`; somente leitura |
+
+`bps-reaplicar-privilegios.sql` contém os GRANTs da cadeia de migrations da versão da imagem
+(G6 + §10.4 a partir da v2); `infra/scripts/verificar-restauracao.sh` no Backend CI prova que
+o resultado é igual ao de um banco recém-migrado (D49).
+
+### 10.6 Execução no Dokploy (resumo; roteiro completo em `docs/operacao/`)
+
+| Operação | Onde | Comando / ação |
+|---|---|---|
+| Migration | SSH, `/etc/dokploy/compose/<appName>/code` | `VERSAO_IMAGEM=<tag> docker compose -p <appName> --env-file .env --profile migrations run --rm migrations dotnet ef database update --no-build --configuration Release --project Platform.Infrastructure --startup-project App.Api --context AcessoTenantDbContext -- --tenant-id <IdTenant> --environment-id <IdAmbiente>` |
+| Comando do operador | idem | `docker compose -p <appName> --env-file .env --profile operations run --rm operations <comando>` |
+| Limpeza agendada | Dokploy → Compose → Schedules (tipo Compose, serviço `agendador`, `0 7 * * 1`) | `dotnet /app/Platform.Operations.dll sessao limpar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente"` |
+| Cópias | Dokploy → Compose → Backups | rotinas `diaria`, `semanal`, `pre-atualizacao` (D48) |
+| Restauração | Dokploy → Compose de destino → Backups → Restore | sempre para `<banco>_restauracao` com usuário `<banco>_owner` (D49) |

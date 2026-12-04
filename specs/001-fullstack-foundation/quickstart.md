@@ -3,7 +3,7 @@
 **Date**: 2026-11-05 | **Revisão**: 2026-11-12 (Parada L2-5); 2026-11-23 (roteiro L3 §8–§12, design);
 2026-11-24 (roteiro **L2.1** §7.1 — sessão por inatividade + teto absoluto; ajustes L3);
 2026-11-30 (L3 implementada: §8–§12 com o roteiro real, T216; seção "Caminho SC-001" a partir
-dos achados do teste manual, T219)
+dos achados do teste manual, T219); 2026-12-01 (roteiro de validação **L4** §13–§18, design)
 **References**: [plano](plan.md), [modelo](data-model.md),
 [operações](contracts/operations.md), [API L2](contracts/openapi.json),
 [README](../../README.md).
@@ -635,3 +635,119 @@ com permissão sem descrição falha com `PERMISSAO_DESCRICAO_INVALIDA` (teste).
   continuam aprovadas (SC-002/003/005/009).
 - **Gates**: §7 mais os do frontend (§10), Gitleaks sobre `frontend/` e o build.
 L4 (Dokploy/VPS, HSTS, backups, restauração) continua fora deste roteiro.
+
+---
+
+# L4 — publicação e recuperação (roteiro de validação)
+
+**Revisão 2026-12-01** (plano L4; research [D40–D51](research.md#revisão-l4--2026-12-01);
+[operations §10](contracts/operations.md#10-l4--publicação-recuperação-e-agendador);
+[data-model §10](data-model.md#10-l4--publicação-recuperação-e-primeira-migration-incremental)).
+**Alvo, ainda não implementado.** Esta parte diz **o que** validar e **qual resultado** esperar;
+os passos operacionais completos ficam nos guias `docs/operacao/publicacao.md` e
+`docs/operacao/recuperacao.md` (criados na Phase 31), que são o objeto do SC-007. Tudo com
+dados sintéticos; nenhum valor secreto neste arquivo ou nos registros.
+
+## 13. L4 — pré-requisitos fornecidos pelo mantenedor
+
+Passo a passo a partir de uma conta de VPS na Hostinger:
+[docs/operacao/preparacao-ambiente.md](../../docs/operacao/preparacao-ambiente.md).
+
+| Item | Para quê | Conferência |
+|---|---|---|
+| VPS com Dokploy (v0.31.6 ou mais nova) e acesso SSH | publicação, comandos pontuais | `docker version` e painel acessível |
+| Domínio com DNS editável: `a.hml.<domínio>`, `b.hml.<domínio>`, `ensaio-a.hml.<domínio>`, `ensaio-b.hml.<domínio>` apontando para a VPS | FR-029 | `nslookup` de cada nome |
+| Conta Cloudflare com R2: buckets privados `bps-hml-a-copias` e `bps-hml-b-copias`, um token por bucket (Object Read & Write) | FR-031, D48 | “Test” da Destination no Dokploy; listar e apagar um objeto de teste com o token |
+| Bot do Telegram e chat privado do mantenedor | NFR-009, D51 | mensagem de teste do Dokploy (Notifications → Test) |
+| Pacotes privados no GHCR e token clássico `read:packages` | FR-030, D41 | Settings → Registry → Test; visibilidade “Private” dos quatro pacotes |
+| Registro privado por instalação fora da VPS (ferramenta à escolha) | FR-031 | itens da lista de data-model §10.7 preenchidos |
+
+## 14. L4 — validação local e no CI (antes de publicar)
+
+1. Regressão completa da L3 (§12) verde.
+2. `pwsh`/`bash`: `infra/scripts/verificar-restauracao.sh` — cópia com o comando do Dokploy,
+   promoção recusada com a identidade de B (destino intacto), promovida com a de A,
+   privilégios iguais aos de um banco recém-migrado, API pronta. Esperado: `OK` e código 0.
+3. Testes de contrato de cabeçalhos (operations §10.1) e do log `AplicacaoIniciada`
+   (§10.2) verdes; teste da migration inicial congelada verde (data-model §10.6).
+4. `docker compose -f infra/dokploy/compose.publicacao.yaml config` com um `.env` sintético:
+   sem `build:`, sem `ports:`, sem bind mount; `api` sem credencial de owner/operador;
+   `agendador` (v2) só com a do agendador.
+5. Workflow `publicacao-imagens.yml` verde num push em `main`: as quatro imagens com a
+   mesma tag `sha-<12 hex>` no GHCR, privadas.
+6. Na v2: testes da migration incremental (banco novo, atualização com dados, falha sem o
+   grupo, B intacto — data-model §10.6) e do papel agendador (operations §10.4) verdes.
+
+## 15. L4 — primeira publicação (v1) e cópias
+
+Seguir `docs/operacao/publicacao.md` para A e depois B. Resultado esperado por empresa:
+
+- Dokploy mostra `VERSAO_IMAGEM=sha-…` igual ao commit da `main`; o log da `api` tem
+  `AplicacaoIniciada` com a mesma versão; nenhuma resposta anônima mostra versão.
+- `curl -sI http://a.hml.<domínio>/` → redirecionamento para `https://`;
+  `curl -sI https://a.hml.<domínio>/` → `Strict-Transport-Security: max-age=31536000`
+  (sem `includeSubDomains`/`preload`) e `X-Robots-Tag: noindex, nofollow`; certificado
+  válido emitido pelo Let's Encrypt.
+- `/health/live` e `/health/ready` 200; conta sintética entra pela interface e vê “Meu acesso”.
+- Limite de login por cliente: seis logins inválidos de uma rede → 429; outra rede ainda
+  recebe 401 (D45).
+- Reiniciar `api` e `postgres` (Dokploy → Restart) preserva contas, concessões e a sessão
+  em uso (FR-030).
+- Três rotinas de cópia ativas; “Run manual backup” da diária cria o objeto em
+  `diaria/…` no bucket da própria empresa; o token de A não lista o bucket de B.
+- **Aviso de falha de cópia**: com a Destination de B apontando temporariamente para um
+  token revogado, “Run manual backup” falha e a mensagem chega ao Telegram sem segredo;
+  Destination restaurada e nova cópia com sucesso.
+
+## 16. L4 — ensaio de restauração (SC-007, NFR-009)
+
+Seguir `docs/operacao/recuperacao.md` para A e, separadamente, para B. Esperado:
+
+- Antes: conta `antes-<data>@exemplo.invalido` criada; cópia manual; conta
+  `depois-<data>@exemplo.invalido` criada; impressão da **outra** empresa registrada.
+- Promoção com a identidade errada é recusada (`ALVO_DIVERGENTE`) e o destino de ensaio
+  continua sem tabelas.
+- Após promover: migrations sem pendência; `api` do ensaio sobe **inativa**; login com conta
+  restaurada → empresa indisponível; cookie de sessão capturado antes da cópia → 401.
+- `sessao revogar-todas` → `sucesso` com `quantidadeRevogada` ≥ 1; `acesso revisar` antes
+  da revogação → `negado SESSOES_NAO_REVOGADAS`, depois → `sucesso` com a lista contendo
+  `antes-…` e **não** `depois-…`, permissões conferidas.
+- Reativado: login com a conta restaurada funciona; histórico de operações com os dois
+  registros atribuídos ao operador individual.
+- Impressão da outra empresa idêntica à registrada; Compose de ensaio removido.
+- Linha em `docs/operacao/ensaios-restauracao.md` com data, cópia, revisão, tempo por etapa
+  e total (≤ RTO de 4 h), resultado, assistência e trechos corrigidos.
+
+## 17. L4 — atualização para a v2, recuperação e agendador
+
+Seguir `docs/operacao/publicacao.md` § “Atualizar uma empresa”. Esperado:
+
+- **B, falha de migration (FR-032 a)**: migration v2 sem o passo privilegiado falha com
+  “crie o grupo do agendador…”; histórico de B só com a migration inicial; `api` v1 religada
+  e pronta; A não parou.
+- **B, atualização**: passo privilegiado; pausa; cópia `pre-atualizacao`; migration aplicada;
+  Deploy da v2; histórico com as duas migrations; dados sintéticos e permissões de
+  `runtime`/`operador` iguais aos de antes (consulta de conferência do guia); duração da
+  pausa registrada.
+- **A, falha depois da migration (FR-032 b)**: v2 com `Sessao__InatividadeMinutos=999`
+  não inicia; volta para a tag v1, restauração **substituindo** pela cópia pré-atualização
+  (D49 com `--substituir`), inativa → revogar → revisar → reativar; dados do ponto da cópia;
+  depois a atualização correta de A. Perda limitada ao intervalo, registrada.
+- **Agendador**: Schedule Job semanal em A e B; “Run” manual de cada um → `sucesso`,
+  registro `LimparSessoes` com `PapelExecutor=Agendador` e o login do agendador; o mesmo
+  login tentando `conta criar` → `negado`. Com a senha do agendador trocada só no
+  `agendador` de B, o “Run” falha e o aviso chega ao Telegram sem segredo; senha restaurada.
+- Um ensaio de restauração (§16) é feito antes da atualização com migration (NFR-009).
+
+## 18. L4 — aceite e evidências
+
+- **SC-007**: §15–§17 executados pelo mantenedor seguindo os guias, com tempo, revisão
+  publicada, pontos de assistência, dúvidas e trechos corrigidos registrados no checkpoint
+  da Phase 35 em [tasks.md](tasks.md). Antes da produção de um produto derivado, repetir com
+  operador que não escreveu os guias, sem assistência.
+- **FR-015**: evidências da §17 (ordem, versão alcançada, dados e permissões preservados).
+- **NFR-009**: valores da clarificação registrados em `docs/operacao/recuperacao.md`;
+  dois ensaios e dois avisos provocados.
+- **SC-008**: publicação e recuperação localizáveis em README, `docs/operacao/` e ADR 0008.
+- **Regressão**: SC-001 a SC-006 e SC-009 (§12 e anteriores) verdes no CI do PR de cada
+  fase de código.

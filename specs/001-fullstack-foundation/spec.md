@@ -23,24 +23,49 @@ Essa separação não adia os controles constitucionais aplicáveis ao backend:
 execução local por Docker Compose, testes de persistência/isolamento e checks mínimos
 de integração continuam obrigatórios.
 
-**Recorte vigente L3/I3**: planejamento sobre a L2/I2 entregue e validada
-(quickstart §1–§7, CI verde), sem reabrir o histórico de L1/L2 em tasks.md.
-L3 cobre a interface web de acesso ao tenant (FR-004) e a extensão modular
-(FR-017 a FR-019). SC-001 e SC-004 definem o aceite da L3; SC-002/SC-003/SC-005/SC-009
-e os critérios de aceite da L2 permanecem como regressão obrigatória, e
-SC-006/SC-008 acompanham os controles aplicáveis, agora incluindo o frontend.
-Não inclui painel administrativo, menus de negócio ou módulos de negócio (a navegação
-da casca autenticada tem apenas "Meu acesso" — clarificação de 2026-11-26), troca de senha pelo
-próprio usuário, recuperação por email/token, nem publicação real;
-publicação/recuperação (Dokploy/VPS, backups, restauração) continuam L4/I4.
+**Recorte vigente L4/I4**: planejamento sobre a L3/I3 entregue na `main`
+(PR #9, Backend CI e Frontend CI verdes, SC-001 e SC-004 aceitos), sem reabrir o
+histórico de L1–L3 em tasks.md. A L4 cobre a publicação e a recuperação da fundação
+(US7): preparação e roteiro de publicação em Dokploy/VPS (FR-029, FR-030), cópia
+externa e restauração por instalação de empresa (FR-031), recuperação de falha de
+publicação e de atualização de dados (FR-032), definições de recuperabilidade (NFR-009),
+HSTS na publicação, a primeira migration incremental com atualização validada a partir
+da versão publicada (FR-015) e o agendamento externo de `sessao limpar`. SC-007 define
+o aceite da L4; SC-001 a SC-006, SC-009 e os critérios de aceite da L2 e da L3
+permanecem como regressão obrigatória, e SC-008 acompanha a documentação de publicação
+e recuperação. A partir da primeira publicação com dados, a migration inicial deixa de
+ser regenerada. Não inclui painel administrativo, menus ou módulos de negócio, troca de
+senha pelo próprio usuário, recuperação por email/token nem publicação em produção de
+um produto derivado; o ambiente publicado na L4 é de validação, com informações sintéticas.
 
-**Prioridade antes da L3 (reabertura da L2)**: o modelo de sessão passa a combinar
+**Prioridade antes da L3 (reabertura da L2, concluída na L2.1)**: o modelo de sessão passa a combinar
 expiração por inatividade e teto absoluto (FR-006, sessão de esclarecimentos de
 2026-11-23). Essa alteração da L2 (backend, persistência, SC-002 e testes de regressão)
 DEVE ser planejada, implementada e validada antes de iniciar a L3 ou qualquer outra
 estratégia; a nova entrada no próprio local (FR-004) pertence à L3 e depende dela.
 
 ## Clarifications
+
+### Session 2026-12-01
+
+- Q: Quem pode executar a publicação e as duas restaurações que dão o aceite da L4 (SC-007), se o projeto não tem outro operador além do mantenedor? → A: O mantenedor executa e pode ter assistência, desde que registre tempo, revisão publicada, pontos de assistência, dúvidas e trechos dos guias corrigidos (mesmo padrão do SC-001). Antes da produção de um produto derivado, a execução por operador que não escreveu os guias volta a ser exigida.
+- Q: Quais valores de recuperabilidade valem para o ambiente de validação da L4: frequência e retenção das cópias, perda máxima de dados aceita (RPO), tempo máximo para voltar a operar (RTO) e periodicidade do ensaio de restauração? (NFR-009) → A: Cópia diária por banco de empresa, mantendo 7 diárias + 4 semanais; RPO de 24 h; RTO de 4 h; ensaio manual de restauração, seguindo o guia, antes de cada publicação com migration e pelo menos trimestral; responsável: o mantenedor. Produtos derivados redefinem esses valores antes da produção.
+- Q: Para onde vão as cópias de segurança dos bancos das empresas, fora da VPS, e como elas ficam separadas entre empresas? → A: Cloudflare R2 (provedor diferente do da VPS), em uma única conta, com um bucket privado por empresa, chave de acesso restrita a esse bucket e destino próprio no Dokploy; cópias além da retenção são descartadas automaticamente, sem exclusão manual. Uma chave nunca alcança cópias de outra empresa.
+- Q: Como o `sessao limpar` roda de forma agendada em cada instalação, e em nome de quem a execução fica registrada? → A: Schedule Jobs do Dokploy, semanal, por instalação, executando com um login individual exclusivo do agendador em cada instalação, que só pode limpar sessões; o registro fica atribuído a esse login, distinguível de operador humano. Após a configuração única por instalação, não resta execução manual recorrente; o operador só acompanha o log das execuções.
+- Q: O envio de erros do navegador (falhas de JavaScript na interface) entra na L4 ou fica para o produto derivado? → A: Fica para o produto derivado. Na L4 a interface continua sem enviar erros ou telemetria a terceiros ou ao próprio backend; a investigação usa o código de referência exibido e os logs do backend.
+- Q: Qual mudança de banco a L4 usa como primeira migration incremental, para comprovar a atualização a partir da versão publicada? (FR-015) → A: As permissões do agendador (grupo novo, com acesso somente para limpar sessões e registrar a execução). Ordem: publicar a versão atual com dados sintéticos e a migration inicial congelada, fazer a cópia, aplicar a migration incremental nas duas empresas e conferir dados preservados e demais permissões inalteradas.
+- Q: Se a atualização de uma empresa publicada der errado, como se recupera aplicação e banco? (FR-032) → A: Cópia obrigatória imediatamente antes de atualizar cada empresa. Migration que falha é desfeita pela transação e a versão anterior segue; se a versão nova falhar depois da migration aplicada, volta-se a imagem anterior e restaura-se a cópia pré-atualização, aceitando perder o que foi gravado nesse intervalo. Sem migration reversa.
+- Q: Em que endereço cada empresa fica publicada no ambiente de validação, e com que regra de HSTS? → A: Um subdomínio por empresa sob o nome exclusivo `hml` (ex.: `a.hml.<domínio>`, `b.hml.<domínio>`), que diferencia a homologação do ambiente real do cliente; certificado automático; HTTP redireciona para HTTPS; HSTS de 1 ano somente no próprio endereço, sem incluir subdomínios e sem pré-carga.
+- Q: De onde vem a "versão validada" publicada no Dokploy, e como o operador identifica qual versão está rodando, se a identificação pública do build é opaca? (FR-030) → A: A imagem é gerada no CI a partir da `main` com os checks verdes e publicada em registro de imagens privado, com tag ligada ao commit; o Dokploy só baixa a imagem, sem compilar na VPS. O operador confere a versão pela tag no Dokploy e pelo log de inicialização; nada anônimo revela a versão.
+- Q: Como o mantenedor fica sabendo que um backup ou uma limpeza agendada falhou, sem precisar abrir o log do Dokploy? → A: Aviso automático de falha de backup e de limpeza agendada para um canal do mantenedor (ex.: e-mail ou Telegram), com o mecanismo definido no plano; na L4, uma falha provocada de cada tipo comprova que o aviso chega.
+- Q: Depois de restaurar uma empresa, o que precisa acontecer antes de os usuários voltarem a entrar, e como fica comprovado que as permissões foram revisadas? (FR-031) → A: A empresa restaurada sobe inativa; o operador revoga todas as sessões restauradas, lista contas e permissões e registra a revisão no histórico de operações; só então reativa a instalação. Cada passo fica auditado com o operador individual.
+- Q: Enquanto uma empresa publicada está sendo atualizada, ela pode ficar fora do ar por alguns minutos, ou a atualização precisa ser sem interrupção? → A: Pausa curta por empresa: a API daquela empresa para (acessos recebem indisponibilidade genérica), faz-se a cópia, aplica-se a migration e sobe a nova imagem; as demais empresas seguem funcionando. Na L4, a duração da pausa é registrada como evidência, sem meta máxima.
+- Q: Onde ficam guardadas, fora da VPS, as configurações e os segredos de cada instalação, para reconstruir uma empresa se a VPS inteira for perdida? (FR-031) → A: Por conta própria do mantenedor, fora da VPS e fora do bucket de backup, sem ferramenta imposta; o guia lista o que precisa ser guardado por instalação (identidade, nome do banco, endereço e segredos). A chave de proteção de dados não é guardada: numa VPS nova gera-se outra e todos entram de novo.
+- Q: O ambiente de homologação (`*.hml.<domínio>`) fica aberto a qualquer pessoa na internet, protegido só pelos controles da própria aplicação, ou fica restrito a quem o mantenedor autorizar? → A: Aberto na internet, com os mesmos controles que a produção terá, e com instrução para os buscadores não indexarem os endereços `hml`. Restrição por IP ou senha extra no proxy foi descartada neste momento.
+
+### Session 2026-11-30
+
+- Q: O SC-001 exige uma pessoa que não escreveu o guia, executando sem assistência, mas o aceite da L3 (T219) foi feito pelo mantenedor, com assistência a partir do §2. Como alinhar? → A: Relaxar o critério: a execução pode ser feita pelo mantenedor e admite assistência, desde que fiquem registrados o tempo, a revisão testada, os pontos de assistência, as dúvidas e os trechos do guia corrigidos. A segunda execução, automatizada no CI em até 45 minutos, continua obrigatória. Substitui a clarificação de 2026-11-24 sobre a evidência do SC-001.
 
 ### Session 2026-11-26
 
@@ -69,7 +94,7 @@ estratégia; a nova entrada no próprio local (FR-004) pertence à L3 e depende 
 - Q: Qual idioma e nível mínimo de acessibilidade a interface de acesso atende na L3? → A: Somente pt-BR, sem mecanismo de tradução; telas de acesso conforme WCAG 2.1 nível AA, com verificação automática nos testes ponta a ponta exigindo zero violações sérias ou críticas.
 - Q: Quais navegadores a interface suporta e quais os testes ponta a ponta cobrem? → A: As duas últimas versões estáveis de Chrome, Edge e Firefox em desktop; testes ponta a ponta bloqueantes somente em Chromium. Safari e navegadores móveis sem garantia formal na L3.
 - Q: O que a interface faz quando uma chamada é negada por sessão expirada/revogada ou empresa inativa durante o uso? → A: Sessão inválida: descarta todo o estado local de identidade e contexto e volta à tela de entrada com aviso de sessão encerrada. Empresa inativa: mostra o estado de empresa indisponível, oferecendo apenas sair. Sem temporizador de expiração no cliente e sem novo login silencioso. Preservar trabalho em andamento fica a cargo de módulos futuros. *(Parte de sessão inválida substituída nesta mesma sessão pela nova entrada no próprio local; empresa inativa, ausência de temporizador e de login silencioso permanecem.)*
-- Q: Como o SC-001 é evidenciado para aceitar a L3? → A: Uma pessoa que não escreveu o guia o executa sem assistência, do clone limpo até a tela autenticada, e registra tempo, revisão e dúvidas. A segunda execução é o mesmo roteiro automatizado no CI (ambiente limpo → stack local → teste ponta a ponta), concluído em até 45 minutos.
+- Q: Como o SC-001 é evidenciado para aceitar a L3? → A: Uma pessoa que não escreveu o guia o executa sem assistência, do clone limpo até a tela autenticada, e registra tempo, revisão e dúvidas. A segunda execução é o mesmo roteiro automatizado no CI (ambiente limpo → stack local → teste ponta a ponta), concluído em até 45 minutos. *(Substituída em 2026-11-30: a execução manual pode ser feita pelo mantenedor e admite assistência registrada.)*
 - Q: O que a tela autenticada mostra quando a conta entra com sucesso mas não tem `foundation.context.read`? → A: Mostra a identidade da conta (`/me`) e a empresa (operação pública), com aviso de que a conta não tem permissão para ver o contexto de acesso, oferecendo apenas sair; não lista permissões. O contrato L2 não muda e nenhuma permissão é concedida automaticamente.
 - Q: A interface exibe ao usuário a referência de suporte (`traceId`) devolvida pela API em erros? → A: Sim, de forma seletiva: mensagem pt-BR por categoria (credenciais inválidas, muitas tentativas, conflito de sessão, indisponibilidade, erro inesperado); indisponibilidade e erro inesperado mostram também o código de referência copiável. Credenciais inválidas mostram somente a mensagem genérica.
 - Q: De onde a interface obtém a versão publicada para detectar atualizações? → A: Da operação pública de identidade do tenant, que devolve também um identificador opaco do build (sem número de versão, commit, data ou ambiente). A interface compara com o identificador embutido nela e consulta somente em eventos (carga, retorno de foco, navegação), sem polling curto.
@@ -79,7 +104,7 @@ estratégia; a nova entrada no próprio local (FR-004) pertence à L3 e depende 
 - Q: Quem pode ver quais módulos estão habilitados na instalação? → A: Somente quem consulta o contexto de acesso: a lista (id e versão do contrato) vem em `GET /api/v1/context`, exigindo sessão válida e `foundation.context.read`. Nenhuma operação anônima a revela; a identidade pública do tenant não muda.
 - Q: Na L3, a fundação já oferece persistência própria para módulos (schema e migrations separados)? → A: Não. O módulo declara os dados sob sua gestão, que na L3 deve ser "nenhum"; módulo que declarar dados persistidos é rejeitado na inicialização e nos testes de arquitetura. Schema e migrations por módulo ficam para o primeiro módulo de negócio, com novo plano.
 - Q: Com a interface aberta em duas abas, o que a outra aba faz após logout ou sessão negada em uma delas? → A: A aba que sai ou detecta sessão inválida avisa as demais abas da mesma origem por mensagem entre abas (sem gravar no armazenamento do navegador); elas descartam o estado de identidade/contexto e voltam à entrada. Se o aviso não chegar, a próxima chamada negada ou a revalidação no retorno de foco garante o mesmo efeito. Coberto por teste ponta a ponta. *(Substituída nesta mesma sessão: somente o logout explícito é avisado às demais abas; sessão expirada ou revogada leva cada aba à nova entrada no próprio local.)*
-- Q: A interface envia erros do navegador ou telemetria para algum lugar na L3? → A: Não. Nenhum envio a terceiros nem ao próprio backend; a investigação usa o código de referência exibido ao usuário e os logs do backend. Relato de erros do frontend fica para a L4 ou para o produto derivado.
+- Q: A interface envia erros do navegador ou telemetria para algum lugar na L3? → A: Não. Nenhum envio a terceiros nem ao próprio backend; a investigação usa o código de referência exibido ao usuário e os logs do backend. Relato de erros do frontend fica para a L4 ou para o produto derivado. *(Decidida em 2026-12-01: fica para o produto derivado; a L4 mantém a mesma regra.)*
 - Q: Ao servir a interface, como o backend trata caminhos desconhecidos e links diretos para telas protegidas sem sessão? → A: Fallback restrito. `/api/*`, `/openapi/*` e `/health*` nunca devolvem a interface: rota inexistente recebe erro JSON 404 padronizado. Demais navegações GET devolvem a página inicial com os mesmos cabeçalhos de segurança e cache; rota desconhecida da interface mostra "página não encontrada". Tela protegida sem sessão leva à entrada e, após login, sempre à tela de contexto, sem parâmetro de retorno.
 - Q: Como a dependência de um módulo considera a versão do contrato exigido? → A: Versão maior exata. Cada contrato tem versão maior inteira (v1, v2…); a dependência declara id do contrato e versão maior exigida. Versão maior diferente ou contrato ausente é dependência não atendida: falha a inicialização e o teste de arquitetura. Mudança compatível não altera a versão maior.
 - Q: Qual formato o id de módulo deve seguir e quais ids são reservados? → A: 2 a 32 caracteres, letras minúsculas sem acento, dígitos e hífen, começando por letra, sem ponto; `foundation` é reservado. Permissão do módulo é `<id>.` seguido do restante do código. Id inválido, reservado ou duplicado falha a inicialização e o teste de arquitetura.
@@ -114,7 +139,7 @@ estratégia; a nova entrada no próprio local (FR-004) pertence à L3 e depende 
 - Q: Quando dois logins simultâneos tentarem substituir a mesma sessão do navegador, apenas um deve conseguir concluir a troca? → A: Sim. Apenas uma substituição conclui; a tentativa concorrente retorna erro explícito sem criar sessão adicional. Nova tentativa exige o contexto atual, sem limitar sessões independentes em outros dispositivos.
 - Q: Na L2, "alteração de senha" significa só a redefinição por operador autorizado ou também troca pelo próprio usuário via API? → A: Somente redefinição por operador (reset restrito que encerra todas as sessões da conta). Troca pelo próprio usuário fica para L3 ou posterior; recuperação por email/token não faz parte da feature sem novo plano.
 - Q: A sessão deve durar no máximo 30 minutos desde o login, sem renovação por atividade? → A: Sim, como padrão da fundação: prazo absoluto de 30 minutos contado da criação, sem sliding, remember-me ou refresh. O valor é configurável por produto derivado dentro de um limite máximo definido no plano; valor ausente usa o padrão e valor fora do limite impede a inicialização. *(Substituída em 2026-11-23: inatividade de 30 min renovada pelo uso, com teto absoluto de 10 h.)*
-- Q: Registros de sessões expiradas ou revogadas devem ser removidos automaticamente na L2? → A: Opção B. A revogação remove o ticket protegido; sessões vencidas ou revogadas há mais de N dias (retenção configurável, definida no plano) são removidas por comando operacional restrito e auditado, sem job em background na API. Agendamento externo fica para L4.
+- Q: Registros de sessões expiradas ou revogadas devem ser removidos automaticamente na L2? → A: Opção B. A revogação remove o ticket protegido; sessões vencidas ou revogadas há mais de N dias (retenção configurável, definida no plano) são removidas por comando operacional restrito e auditado, sem job em background na API. Agendamento externo fica para L4. *(Definido em 2026-12-01: Schedule Jobs do Dokploy, semanal, com login exclusivo do agendador por instalação.)*
 
 ### Session 2026-11-06
 
@@ -478,8 +503,9 @@ publicação e restauração usando duas empresas e informações sintéticas.
 - Limpeza de sessões concorrente com login, logout ou renovação: remover somente
   sessões já expiradas ou revogadas além da retenção; sessão válida nunca é removida
   e falha na limpeza não altera sessões nem é apresentada como concluída.
-- Restauração de A: incluir seus dados de acesso, invalidar sessões anteriores e
-  revisar permissões recuperadas antes da liberação, sem restaurar ou alterar contas de B.
+- Restauração de A: incluir seus dados de acesso, manter A inativa, invalidar sessões
+  anteriores e registrar a revisão das permissões recuperadas antes de reativá-la, sem
+  restaurar ou alterar contas de B.
 - Empresa indicada no login: resolver e validar o alvo antes de verificar suas
   credenciais; não enumerar empresas ou contas de outros tenants a usuários anônimos.
 - Falha de acesso ao armazenamento de uma empresa: reportar indisponibilidade apenas
@@ -749,6 +775,12 @@ publicação e restauração usando duas empresas e informações sintéticas.
   primeira publicação (L4), mudanças de esquema regeneram a migration inicial única e
   bancos locais e de CI são recriados do zero. A partir dela, toda mudança de esquema
   DEVE ser migration incremental validada em banco novo e na atualização da versão publicada.
+  Na L4, a primeira migration incremental DEVE ser a das permissões do agendador de
+  `sessao limpar` (FR-033): um grupo novo, com acesso somente às sessões e ao registro
+  de execução. A ordem DEVE ser: publicar a versão vigente com dados sintéticos nas duas
+  empresas, sem regenerar a migration inicial; fazer a cópia de cada banco; aplicar a
+  migration incremental em cada empresa; e comprovar a versão alcançada, os dados
+  preservados e as permissões dos grupos existentes inalteradas.
 - **FR-016**: Leitura, gravação e tratamento de falhas por empresa DEVEM comprovar,
   com dados sintéticos, os resultados e efeitos persistidos esperados, inclusive
   restrições e transações quando aplicáveis, concorrência e reutilização de recursos.
@@ -824,16 +856,59 @@ publicação e restauração usando duas empresas e informações sintéticas.
   justificativa de dependências e decisões arquiteturais relevantes antes de aprovação.
 - **FR-029**: DEVEM existir preparação e roteiro de publicação na infraestrutura
   prescrita pela Constituição, com pré-requisitos, configuração e acesso seguro.
+  Na L4, o ambiente de validação é o de homologação: cada empresa é publicada em
+  subdomínio próprio sob o nome exclusivo `hml` (ex.: `a.hml.<domínio>`), que nunca é
+  usado pelo ambiente real de um cliente. O certificado é emitido e renovado
+  automaticamente, e requisições HTTP DEVEM ser redirecionadas para HTTPS.
+  A homologação fica acessível pela internet, protegida somente pelos mesmos controles
+  da aplicação exigidos em produção, sem barreira extra no proxy; suas respostas DEVEM
+  instruir os buscadores a não indexar os endereços `hml`.
 - **FR-030**: O operador DEVE conseguir identificar versão e saúde da aplicação
   publicada; reinícios NÃO DEVEM eliminar informações persistidas das empresas.
+  Versão validada é a imagem gerada pelo CI a partir da `main` com todos os checks
+  bloqueantes verdes, publicada em registro de imagens privado com tag ligada ao commit;
+  o ambiente publicado DEVE apenas baixar essa imagem, sem compilar na VPS, e cada
+  empresa DEVE poder ser atualizada ou voltar à tag anterior independentemente (FR-032).
+  O operador identifica a versão pela tag na ferramenta de publicação e pelo log de
+  inicialização; nenhuma resposta anônima DEVE revelar versão, commit, data ou ambiente
+  (NFR-012).
 - **FR-031**: DEVEM existir procedimentos de cópia externa e restauração por instalação
   de empresa, com validação do alvo, do conteúdo recuperado e de ausência de impacto nas demais.
   A cópia DEVE incluir os dados de acesso da própria empresa. Restaurar A NÃO DEVE
   exigir restaurar contas de B; sessões anteriores DEVEM ser invalidadas e permissões
-  recuperadas revisadas antes da liberação. A identidade configurada da instalação e
+  recuperadas revisadas antes da liberação. A instalação restaurada DEVE iniciar
+  inativa; antes de reativá-la, o operador DEVE revogar todas as sessões restauradas,
+  listar contas e permissões e registrar a revisão no histórico de operações. Nenhum
+  login ou consulta da empresa DEVE ser aceito antes da reativação, e cada passo DEVE
+  ser atribuído ao operador individual autenticado (FR-033). A identidade configurada da instalação e
   o marcador do banco continuam necessários para validar o destino restaurado.
+  Para reconstruir uma instalação após perda da VPS, a identidade da instalação
+  (`IdTenant`, `IdAmbiente`), o nome do banco, o endereço publicado e os segredos de
+  execução DEVEM estar registrados pelo responsável fora da VPS e fora do bucket de
+  cópias, por meio de sua escolha; o guia DEVE listar esses itens por instalação, sem
+  conter seus valores. A chave de proteção de dados da instalação NÃO é copiada: em
+  ambiente reconstruído, uma nova é gerada e todas as sessões exigem nova entrada.
+  O ensaio de restauração DEVE usar somente a cópia externa e esses registros.
+  As cópias DEVEM ficar em armazenamento de objetos de provedor diferente do da VPS
+  (Cloudflare R2 no ambiente de validação), em bucket privado exclusivo de cada empresa,
+  acessado por chave restrita a esse bucket e cadastrada como destino próprio da
+  instalação; nenhuma chave DEVE alcançar cópias de outra empresa. Cópias além da
+  retenção definida (NFR-009) DEVEM ser descartadas automaticamente, sem exclusão manual.
 - **FR-032**: Falhas de publicação e de atualização de dados DEVEM ter procedimento
   de recuperação que trate aplicação e persistência, com evidências antes de produção.
+  A atualização ocorre empresa por empresa, com pausa curta: a API da empresa em
+  atualização DEVE parar antes da cópia e, enquanto parada, acessos recebem somente
+  indisponibilidade genérica; as demais empresas NÃO DEVEM ser interrompidas. Não há
+  convivência entre versão antiga e nova sobre o mesmo banco. Na L4, a duração da
+  pausa DEVE ser registrada como evidência, sem meta máxima.
+  Antes de atualizar cada empresa publicada, DEVE ser feita uma cópia imediatamente
+  anterior à atualização, mantida no destino externo da empresa (FR-031). Migration que
+  falha DEVE ser desfeita por inteiro, mantendo a versão anterior em operação e o
+  resultado registrado. Se a versão nova falhar depois da migration aplicada, a
+  recuperação DEVE voltar a imagem anterior e restaurar a cópia pré-atualização, com a
+  perda limitada ao que foi gravado entre a atualização e a restauração; migrations
+  reversas NÃO são usadas como meio de recuperação. Os dois caminhos DEVEM ser
+  exercitados no ambiente de validação, com evidência registrada.
 - **FR-033**: Um operador autorizado DEVE conseguir preparar contas, desativá-las,
   redefinir seu acesso e conceder ou revogar permissões por procedimento restrito,
   com empresa-alvo explícita, verificação de autorização e resultado auditável.
@@ -863,6 +938,13 @@ publicação e restauração usando duas empresas e informações sintéticas.
   removido ou houver falha; o registro NÃO DEVE listar sessões ou contas removidas;
   a API NÃO DEVE executar essa remoção em segundo plano. Revogação DEVE descartar
   o ticket protegido da sessão; registro expirado nunca autoriza uso.
+  Na publicação (L4), a limpeza DEVE ser agendada externamente à API, por instalação,
+  pelo agendador de tarefas do Dokploy, com frequência semanal. A execução agendada
+  DEVE autenticar-se com um login individual exclusivo do agendador daquela instalação,
+  autorizado somente a limpar sessões (sem preparar contas nem conceder permissões) e
+  nunca reutilizado por pessoa ou por outra instalação; o registro da execução fica
+  atribuído a esse login, distinguível de operador humano, e continua NÃO sendo autoria
+  "Sistema". Cada execução agendada DEVE deixar log consultável pelo operador.
 - **FR-034**: O primeiro incremento DEVE entregar backend iniciado e executável,
   modelo persistível de usuários e acessos e migration versionada para criar sua
   estrutura na fonte de dados de cada tenant. DEVEM existir instruções para aplicar
@@ -896,10 +978,10 @@ publicação e restauração usando duas empresas e informações sintéticas.
   o motivo ao cliente, e DEVE registrar no log do backend o motivo categorizado
   (inatividade, teto absoluto, revogada, ausente ou inválida) com a referência de
   investigação, sem identificador de sessão, ticket ou cookie.
-  Na L3, a interface NÃO DEVE enviar telemetria ou relatos de erro do navegador a
+  Na L3 e na L4, a interface NÃO DEVE enviar telemetria ou relatos de erro do navegador a
   terceiros nem ao próprio backend; a investigação de falhas da interface usa a
   referência exibida ao usuário (FR-023) e os registros do backend. Relato de erros
-  do frontend fica para a L4 ou para o produto derivado, com justificativa.
+  do frontend fica para o produto derivado, com justificativa.
 - **NFR-007 — Manutenibilidade**: limites e responsabilidades DEVEM ser verificáveis;
   a extensão por módulos NÃO DEVE exigir alterar regras comuns de isolamento ou
   acessar dados internos de outro módulo; decisões relevantes DEVEM ter registro.
@@ -909,6 +991,18 @@ publicação e restauração usando duas empresas e informações sintéticas.
 - **NFR-009 — Recuperabilidade**: antes de produção, responsáveis, frequência e
   retenção de cópias, metas de recuperação e periodicidade de testes de restauração
   DEVEM estar definidos para o produto; restauração DEVE ter evidência executada.
+  No ambiente de validação da L4, os valores são: responsável, o mantenedor; cópia
+  diária de cada banco de empresa, separada por empresa e mantida fora da VPS;
+  retenção de 7 cópias diárias e 4 semanais; RPO de 24 horas; RTO de 4 horas; ensaio
+  manual de restauração, seguindo o guia, antes de cada publicação com migration e pelo
+  menos uma vez por trimestre. Cada ensaio restaura em banco de validação separado,
+  nunca sobre o banco em uso nem sobre o de outra empresa, e registra data, cópia usada,
+  tempo gasto comparado ao RTO e resultado (FR-031). Produtos derivados DEVEM
+  redefinir esses valores antes da produção.
+  Falha de cópia agendada ou de limpeza agendada de sessões (FR-033) DEVE gerar aviso
+  automático a um canal do responsável, sem depender de consulta manual ao log, e sem
+  incluir secrets ou dados das empresas no aviso. Na L4, uma falha provocada de cada
+  tipo DEVE comprovar que o aviso chega.
 - **NFR-010 — Compatibilidade**: consumidores DEVEM poder usar contratos publicados
   sem conhecer código interno; mudanças incompatíveis DEVEM ter transição documentada.
 - **NFR-011 — Acessibilidade e idioma da interface**: a interface de acesso DEVE estar
@@ -939,7 +1033,10 @@ publicação e restauração usando duas empresas e informações sintéticas.
   negação do pedido de sair, na troca de conta ou ao sair pelo diálogo de nova entrada;
   em negação por sessão inválida de uma aba autenticada, ele é preservado em memória,
   oculto e inerte, conforme a nova entrada no próprio local (FR-004). Testes automatizados DEVEM verificar essas regras e proteções.
-  HSTS pertence à publicação (L4).
+  Na publicação (L4), as respostas servidas por HTTPS DEVEM incluir HSTS com validade
+  de 1 ano, somente para o próprio endereço da instalação, sem incluir subdomínios e
+  sem pré-carga nos navegadores; produtos derivados PODEM revisar essa regra com
+  justificativa. Verificado por teste e na publicação.
 - **NFR-013 — Orçamento de tamanho da interface**: o JavaScript do carregamento inicial
   da interface (entrada e contexto) DEVE somar no máximo 200 KB comprimidos (gzip),
   verificado de forma bloqueante no CI; código carregado sob demanda não entra nessa
@@ -988,7 +1085,8 @@ publicação e restauração usando duas empresas e informações sintéticas.
   usuário verificado, sistema e ação anônima; não falsifica autoria ou data
   e não contém senha, hash, ticket ou cópia de campos secretos.
 - **Registro de execução operacional**: empresa-alvo, tipo de preparação, atualização,
-  recuperação ou limpeza de sessões, operador individual autenticado, resultado, versão
+  recuperação, revisão de permissões após restauração ou limpeza de sessões, operador
+  individual autenticado (ou login exclusivo do agendador, na limpeza agendada), resultado, versão
   e referência de investigação, sem conteúdo secreto. Na limpeza, inclui retenção
   aplicada, instante de corte e quantidade removida, sem ids de sessões ou contas.
 
@@ -1002,10 +1100,11 @@ promessas de capacidade para todos os produtos derivados.
 
 ### Measurable Outcomes
 
-- **SC-001**: um desenvolvedor que não escreveu o guia consegue executar a fundação
-  e chegar à interface de acesso autenticada em até 45 minutos a partir de um clone
-  limpo, com pré-requisitos instalados, sem assistência do autor, registrando tempo,
-  revisão e dúvidas encontradas. Além disso, o mesmo roteiro, automatizado em ambiente
+- **SC-001**: um desenvolvedor, que pode ser o mantenedor, executa a fundação seguindo
+  o guia e chega à interface de acesso autenticada em até 45 minutos a partir de um
+  clone limpo, com pré-requisitos instalados. A execução pode ter assistência, desde que
+  fiquem registrados o tempo, a revisão testada, os pontos em que houve assistência, as
+  dúvidas encontradas e os trechos do guia corrigidos em seguida. Além disso, o mesmo roteiro, automatizado em ambiente
   limpo no CI (stack local e teste ponta a ponta), conclui em até 45 minutos.
 - **SC-002**: 100% dos casos da matriz de acesso são aprovados: entrada válida,
   identificação inválida, ausência de permissão, vínculo revogado, acesso expirado,
@@ -1064,9 +1163,13 @@ promessas de capacidade para todos os produtos derivados.
 - **SC-006**: 100% das alterações controladas com falhas de compilação, tipos,
   convenções, regras de acesso, persistência ou isolamento são rejeitadas antes
   da integração; achados de segurança de teste são reportados e triados.
-- **SC-007**: um operador que não escreveu os guias publica uma versão em ambiente
-  de validação e demonstra restauração de cada uma de duas empresas, preservando
-  seu ponto de recuperação e sem alterar a outra empresa, usando somente os guias.
+- **SC-007**: um operador, que na L4 pode ser o mantenedor, publica uma versão em
+  ambiente de validação e demonstra restauração de cada uma de duas empresas,
+  preservando seu ponto de recuperação e sem alterar a outra empresa, seguindo os guias.
+  A execução pode ter assistência, desde que fiquem registrados o tempo, a revisão
+  publicada, os pontos em que houve assistência, as dúvidas e os trechos dos guias
+  corrigidos em seguida. Antes da produção de um produto derivado, a execução DEVE ser
+  repetida por um operador que não escreveu os guias, sem assistência.
   Cada restauração recupera suas contas e permissões sem restaurar as da outra
   empresa; sessões anteriores permanecem inválidas até nova autenticação autorizada.
 - **SC-008**: os revisores conseguem localizar, na documentação, instruções para
@@ -1107,6 +1210,8 @@ promessas de capacidade para todos os produtos derivados.
 - **AS-008 — Dependências de publicação**: infraestrutura de homologação, acesso do
   operador, domínio, proteção do tráfego e destino externo de backup são fornecidos
   pelo responsável pelo ambiente, conforme requisitos constitucionais de publicação.
+  Na L4, o ambiente de validação usa a VPS com Dokploy já disponível e uma conta
+  Cloudflare R2 para as cópias externas (FR-031).
 - **AS-009 — Metas por produto**: capacidade de produção, retenção e tempos de
   recuperação dependem do produto derivado. O boilerplate fornece controles e guias
   para defini-los antes da liberação, sem impor um perfil de carga universal.

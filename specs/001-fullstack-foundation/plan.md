@@ -21,6 +21,9 @@ da negação de sessão só no log — D37; 409 no diálogo de nova entrada reso
 revalidação — D38); **2026-11-26** (ADRs 0006/0007 aceitas, G37: TanStack Query sobre o
 `ClienteApi` e husky + lint-staged na L3 — revisões de D24/D35; casca autenticada na L3 e
 desenho dos módulos de frontend para o primeiro módulo de negócio — D39).
+**L4 (2026-12-01)**: L3 entregue na `main` (PR #9, `6776afb`). O plano da L4 — publicação e
+recuperação (US7) — está na seção [Plano L4](#plano-l4--publicação-e-recuperação-us7) ao fim
+deste arquivo; as seções acima ficam como registro da L2.1 e da L3.
 **Plano anterior**: o plano L2 (revisão 2026-11-08) permanece no histórico Git
 (`c33acbe`). Decisões vigentes em [research.md](research.md) D14–D20, D21 (revisada por
 D31), [data-model.md](data-model.md), [operations.md](contracts/operations.md) e ADRs 0002/0003.
@@ -534,3 +537,253 @@ exceção de nomes ou identificadores. Tasks geradas em 2026-11-24 (T135–T219,
 19–29, preservando o histórico L1/L2); G37 (2026-11-26) acrescentou T220–T225. L2.1
 concluída em 2026-11-25; L3 implementada até a Phase 28 em 2026-11-29; próximo passo:
 aceite final da Phase 29 (T218 com CI verde no PR para `main` e T219 manual).
+
+---
+
+# Plano L4 — publicação e recuperação (US7)
+
+**Date**: 2026-12-01 | **Spec**: [spec.md](spec.md), “Recorte vigente L4/I4” e clarificações
+de 2026-12-01 | **Base**: `main` em `6776afb` (L3 entregue: Backend CI e Frontend CI verdes,
+SC-001 e SC-004 aceitos).
+**Input**: planejar somente a L4/I4 (US7), sem reabrir L1–L3; atenção a (1) migration sem
+`CREATEROLE`, com o grupo e o login do agendador criados por passo privilegiado antes dela no
+banco já publicado, e (2) backup de PostgreSQL **dentro de Compose** no Dokploy.
+**Status**: plano e design (research [D40–D51](research.md#revisão-l4--2026-12-01),
+[data-model §10](data-model.md#10-l4--publicação-recuperação-e-primeira-migration-incremental),
+[operations §10](contracts/operations.md#10-l4--publicação-recuperação-e-agendador),
+[quickstart §13–§18](quickstart.md#l4--publicação-e-recuperação-roteiro-de-validação)); tarefas
+T227–T268, Phases 30–35 de [tasks.md](tasks.md). Nada implementado.
+
+## Summary (L4)
+
+Publicar a fundação no ambiente de **homologação** (`a.hml.<domínio>`, `b.hml.<domínio>`) em
+Dokploy/VPS e provar que cada empresa pode ser atualizada e recuperada sozinha. Duas versões
+publicadas:
+
+1. **v1 — versão publicável** (sem mudar regra de negócio): imagens construídas e publicadas
+   pelo CI no GHCR privado com tag do commit; Compose de publicação só com `image:`; imagem
+   PostgreSQL com o init e os scripts privilegiados; HSTS e `X-Robots-Tag` emitidos pela API;
+   versão no log de inicialização; proxy confiável por CIDR; comandos `sessao revogar-todas` e
+   `acesso revisar` para liberar uma empresa restaurada. A migration inicial é **regenerada pela
+   última vez** (tipos de operação novos) e **congelada** por teste. Publicada com dados
+   sintéticos em A e B, com cópias diárias/semanais no R2 (backup nativo de Compose do Dokploy,
+   bucket e chave por empresa), avisos de falha no Telegram e **ensaio de restauração** de A e
+   de B em destino separado, com validação do marcador antes de promover a cópia.
+2. **v2 — primeira migration incremental** `PermissoesAgendadorSessoes`: grupo
+   `<banco>_agendador` com acesso só a limpar sessões e registrar a execução, coluna
+   `PapelExecutor` no histórico. O grupo e o login são criados por
+   `bps-preparar-agendador.sh` como superusuário **dentro do container PostgreSQL da empresa,
+   antes da migration** (o owner é `NOCREATEROLE`). Atualização empresa a empresa, com pausa
+   curta e cópia pré-atualização, exercitando os dois caminhos de falha do FR-032. Depois,
+   `sessao limpar` semanal pelo Schedule Job do Dokploy num container `agendador` com login
+   exclusivo, com aviso de falha.
+
+## Technical Context (L4)
+
+**Language/Version**: inalterados (C# 14/.NET 10.0.15, SDK 10.0.404; TypeScript 6.0.3/Node
+26.13.1; PostgreSQL 18.7). Scripts privilegiados em Bash (imagem `postgres:18.7`).
+
+**Primary Dependencies**: **nenhum pacote NuGet ou npm novo**. Aviso do agendador por
+`HttpClient` do framework. Infraestrutura externa: Dokploy **v0.31.7** (mínimo v0.31.6, login no
+registro antes do deploy de Compose), Traefik do Dokploy, Let's Encrypt, Cloudflare R2, GitHub
+Container Registry, Telegram Bot API. CI sem action nova (`docker login/build/push`).
+
+**Storage**: v1 — regeneração final da migration inicial (CHECK de `TipoOperacao` com
+`RevogarTodasSessoes` e `RevisarAcesso`) e congelamento por hash do script SQL. v2 — migration
+incremental (grupo do agendador, `PapelExecutor`). Cópia lógica `pg_dump -Fc --no-acl --no-owner`
+gzip por banco no R2; key ring e certificado de proteção de dados fora da cópia.
+
+**Testing**: TDD nas fases de código (31 e 33): unidade/contrato/integração com PostgreSQL real
+(cabeçalhos, log de versão, comandos novos, congelamento, atualização da versão publicada com
+dados, falha sem o grupo, papel agendador, privilégios no banco, aviso de falha com servidor
+HTTP falso) e `infra/scripts/verificar-restauracao.sh` no Backend CI. Fases operacionais (32 e
+34): evidências manuais do quickstart §15–§17, registradas nos checkpoints.
+
+**Target Platform**: VPS Linux com Dokploy; um Compose “Raw” por empresa com Isolated
+Deployments; mais dois Compose temporários de ensaio.
+
+**Project Type**: inalterado; sem projeto .NET novo. Novos: `infra/dokploy/`,
+`infra/docker/Dockerfile.postgres` e scripts, `docs/operacao/`, workflow
+`publicacao-imagens.yml`.
+
+**Performance Goals**: RPO 24 h; RTO 4 h medido nos ensaios; pausa por empresa registrada,
+sem meta (FR-032); `mem_limit` 512m (api) e 384m (postgres).
+
+**Constraints**: nada compila na VPS; nenhum segredo em arquivo versionado, imagem, log ou
+aviso; owner sem `CREATEROLE`; restauração nunca direta no banco em uso; nenhuma chave alcança
+a cópia de outra empresa; nenhuma resposta anônima revela versão.
+
+**Scale/Scope**: 2 empresas + 2 ensaios; 4 imagens; 2 comandos novos; 1 coluna; 1 grupo; 4
+scripts privilegiados; 3 rotinas de cópia e 1 job por empresa; 2 guias novos e ADR 0008.
+
+## Constitution Check (L4)
+
+| Princípio | Pré / pós | Evidência / gate |
+|---|---|---|
+| I. Arquitetura modular | PASS / PASS | Comandos novos em Application (casos de uso) + Infrastructure; papel do executor decidido no verificador; sem regra na API para publicação além de cabeçalhos. |
+| II. Contratos explícitos | PASS / PASS | operations §10 (cabeçalhos, comandos, papel, scripts); `openapi.json` inalterado (sem rota nova). |
+| III. Stack | PASS / PASS | Sem dependência nova; Dokploy/Traefik/PostgreSQL são a stack prescrita. |
+| IV. Isolamento | PASS / PASS | Compose, rede isolada, bucket, token, Destination, job e login do agendador por empresa; restauração valida marcador antes de promover; impressão da outra empresa igual antes/depois; migrations e cópias identificam a instalação. |
+| V. API | PASS / PASS | Cabeçalhos testados em todas as superfícies; nenhuma resposta expõe versão. |
+| VI. Segurança | PASS cond. S0 / PASS cond. S0 | HTTPS + HSTS; owner sem `CREATEROLE`; agendador sem acesso a contas/permissões (verificador + GRANTs); backup com owner, não superusuário; superusuário só nos scripts privilegiados dentro do container; aviso sem segredo (provado na falha provocada); `.env` do Dokploy em texto plano no host (acesso restrito ao mantenedor, registrado como risco). S0: egress HTTP do host operacional (G43). |
+| VII. Qualidade | PASS / PASS | Migration validada em banco novo **e na atualização da versão publicada** (primeira vez que se aplica, FR-015); falha da migration testada; congelamento testado; restauração testada no CI com o comando real do Dokploy. |
+| VIII. Infraestrutura | PASS / PASS | Compose de publicação versionado sem segredos; health checks; cópia externa por banco; RPO/RTO/retenção/responsável definidos; restauração testada antes da v2 e com periodicidade; plano de recuperação de deploy que não presume reverter imagem. |
+| IX. Manutenibilidade | PASS / PASS | Nomes em Português Técnico (`PapelExecutor`, `RevogarTodasSessoes`, `RevisarAcesso`, `bps-promover-restauracao.sh`); pastas `infra/dokploy/`, `docs/operacao/` fora da lista fechada de código; ADR 0008. |
+| X. Evolução | PASS cond. S0 / PASS cond. S0 | Serviços externos novos (GHCR, R2, Telegram) com necessidade e alternativas em D41/D48/D51; mudanças na L1–L3 entregue explicitadas no gate S0. |
+
+### Gates S0 — L4 (bloqueiam a Phase 31)
+
+1. **ADR 0008** “Publicação e recuperação no Dokploy” aceita pelo mantenedor (D40–D51).
+2. **G41** — última regeneração da migration inicial na v1 (tipos `RevogarTodasSessoes` e
+   `RevisarAcesso`), antes da primeira publicação; a primeira incremental continua sendo a do
+   agendador (FR-015).
+3. **G42** — CIs como workflows reutilizáveis chamados por `publicacao-imagens.yml`, sem o
+   gatilho `push: main` próprio.
+4. **G43** — aviso de falha da limpeza agendada enviado pelo próprio host operacional ao
+   Telegram (egress HTTP só no container `agendador`); canal do mantenedor = Telegram.
+5. **G44** — `CabecalhosEncaminhados:ProxiesConfiaveis` aceita CIDR.
+6. **G45** — `acesso revisar` imprime email e nome no terminal do operador (exceção à §5).
+7. **Recursos externos** (quickstart §13) disponíveis antes da Phase 32 (não bloqueiam a 31).
+
+Não há violação constitucional aceita no design.
+
+## Project Structure (L4, delta)
+
+```text
+.github/workflows/
+├── backend-ci.yml / frontend-ci.yml   # + workflow_call; − push: main (G42); backend-ci + verificar-restauracao
+└── publicacao-imagens.yml             # NOVO: chama os dois CIs; build/push das 4 imagens sha-<12>
+infra/
+├── dokploy/
+│   ├── compose.publicacao.yaml        # NOVO: só image:, sem ports/bind mount; postgres, api, agendador (v2), migrations, operations
+│   └── .env.publicacao.example        # NOVO: nomes das variáveis, valores fictícios
+├── docker/
+│   ├── Dockerfile.postgres            # NOVO: postgres:18.7 + init-db.sh + scripts bps-*
+│   ├── init-db.sh                     # v2: chama o trecho do agendador em instalação nova
+│   ├── bps-preparar-agendador.sh      # NOVO (v1 na imagem; usado na v2)
+│   ├── bps-preparar-restauracao.sh / bps-promover-restauracao.sh / bps-impressao-banco.sh  # NOVOS
+│   ├── bps-reaplicar-privilegios.sql  # NOVO: GRANTs da cadeia de migrations da versão
+│   └── Dockerfile.api/.migrations/.operations   # ARG VERSAO_IMAGEM → ENV Publicacao__VersaoImagem
+└── scripts/verificar-restauracao.sh   # NOVO: prova cópia → recusa → promoção → privilégios (CI)
+backend/src/
+├── Platform.Domain/Access/            # TipoOperacaoAcesso (+2, v1); PapelExecutorOperacao (v2)
+├── Platform.Application/
+│   ├── Access/Operations/             # CasoUsoRevogarTodasSessoes, CasoUsoRevisarAcesso (v1); papel no verificador e
+│   │                                  #   restrição do agendador (v2); IAvisoFalhaAgendador (porta, v2)
+│   └── Configuration/                 # OpcoesPublicacao (NaoIndexar, VersaoImagem); OpcoesAvisoFalha (v2)
+├── Platform.Infrastructure/           # repositórios dos comandos; VerificadorAutorizacaoOperador com papel; migration
+│                                      #   inicial regenerada (v1); PermissoesAgendadorSessoes (v2)
+├── App.Api/                           # MiddlewareCabecalhosSeguranca (HSTS, X-Robots-Tag); CIDR em ConfiguracaoLimiteLogin;
+│                                      #   log AplicacaoIniciada
+└── Platform.Operations/               # comandos novos; AvisoFalhaTelegram (v2); log AplicacaoIniciada
+backend/tests/                         # testes das Phases 31 e 33; MigracaoInicialCongelada.sha256
+docs/
+├── adr/0008-publicacao-e-recuperacao-no-dokploy.md   # NOVO (gate S0)
+└── operacao/                          # NOVO: preparacao-ambiente.md (já escrito), publicacao.md, recuperacao.md,
+                                       #   ensaios-restauracao.md
+```
+
+**Structure Decision**: nenhuma pasta nova em `backend/src|tests` ou `frontend/` (a lista
+fechada de G40 não muda). Comandos novos seguem o padrão dos casos de uso de operação da L2.
+Os scripts privilegiados vivem na imagem `bps-postgres` porque o Compose de publicação não tem
+acesso ao repositório (D40) e precisam existir **na versão que estiver rodando** (v1 já traz o
+do agendador, D43). `docs/operacao/` guarda os guias do SC-007 e o registro de ensaios.
+
+## Phase 0 — pesquisa e decisões (L4)
+
+| Decisão | Tema |
+|---|---|
+| D40 | Topologia: Compose Raw por empresa, Isolated Deployments, Domains com HTTPS, comandos pontuais por SSH |
+| D41 | Imagens validadas no CI (`workflow_call`), GHCR privado, tag `sha-<12>`, versão só no log |
+| D42 | Migrations com `--no-build` na imagem pronta (bundle adiado) |
+| D43 | Grupo/login do agendador por passo privilegiado no container PostgreSQL antes da migration |
+| D44 | HSTS e `X-Robots-Tag` pela API |
+| D45 | Rede isolada + proxy confiável por CIDR (limite de login por cliente) |
+| D46 | Atualização por empresa com pausa curta; recuperação (a) migration falha e (b) falha após a migration |
+| D47 | `sessao revogar-todas` e `acesso revisar` (v1) |
+| D48 | Backup nativo de Compose do Dokploy para R2: bucket/token/Destination por empresa, 3 rotinas, ciclo de vida |
+| D49 | Restauração em banco de preparo, validação do marcador, promoção e reaplicação de privilégios; ensaio em Compose separado |
+| D50 | Schedule Job de Compose no serviço `agendador` ocioso |
+| D51 | Avisos no Telegram: nativo do Dokploy para cópias; pelo host operacional para a limpeza |
+
+Sem `NEEDS CLARIFICATION`. Itens “verificar” do Dokploy/R2/GHCR são conferidos na Phase 32.
+
+## Phase 1 — design e contratos (L4)
+
+1. **Imagens e CI** (D41, D42): `ARG VERSAO_IMAGEM` nos quatro Dockerfiles; `Dockerfile.postgres`;
+   `publicacao-imagens.yml` com `needs: [backend, frontend]`; `workflow_call` nos CIs.
+2. **API** (D44, D45, operations §10.1–§10.2): `OpcoesPublicacao` (`NaoIndexar` estrito,
+   `VersaoImagem`); cabeçalhos no middleware existente; CIDR em `ProxiesConfiaveis`; log
+   `AplicacaoIniciada` (API, factory de design e host).
+3. **Comandos de liberação** (D47, operations §10.3, data-model §10.2): casos de uso, saída,
+   `INSTALACAO_ATIVA`/`SESSOES_NAO_REVOGADAS`; regeneração final da migration inicial (G41) e
+   teste de congelamento (data-model §10.6).
+4. **Publicação** (D40): `compose.publicacao.yaml` + `.env.publicacao.example`; validação por
+   `docker compose config` no CI; guia `docs/operacao/publicacao.md`.
+5. **Recuperação** (D48, D49): scripts `bps-*`, `verificar-restauracao.sh` no CI; guia
+   `docs/operacao/recuperacao.md` com NFR-009 (valores, responsável, periodicidade) e registro de
+   ensaios.
+6. **Agendador** (v2; D43, D50, D51, data-model §10.3–§10.5, operations §10.4):
+   `bps-preparar-agendador.sh` (já na v1), migration `PermissoesAgendadorSessoes`, papel no
+   verificador, `PapelExecutor`, serviço `agendador`, aviso Telegram.
+7. **Documentação**: ADR 0008; README (publicação, recuperação, guias); quickstart §13–§18.
+
+### Aceite e ordem de execução (L4)
+
+**Rastreabilidade**
+
+| Requisito | Evidência exigida |
+|---|---|
+| FR-029, NFR-012 (HSTS), FR-030 | Testes de cabeçalho e de log; publicação de A/B com redirecionamento, HSTS, `noindex`, certificado, versão pela tag e pelo log, saúde, reinício sem perda (quickstart §15). |
+| FR-031, SC-007 | Ensaios de A e de B (quickstart §16) com marcador validado, recusa de alvo errado, ponto de recuperação comprovado, outra empresa intacta, liberação revogar → revisar → reativar auditada; `verificar-restauracao.sh` verde. |
+| FR-032 | Caminho (a) em B e (b) em A na atualização v1 → v2 (quickstart §17), com pausa registrada. |
+| FR-015 | Testes de atualização da versão publicada (data-model §10.6) e atualização real de A e B na ordem da spec. |
+| FR-033 (agendador) | Testes de papel e privilégios; job semanal com `PapelExecutor=Agendador`; login do agendador negado fora da limpeza. |
+| NFR-009 | Valores no guia; rotinas 7+4 (+3 pré-atualização); ciclo de vida do R2; dois avisos provocados que chegam sem segredo. |
+| SC-008 | README, `docs/operacao/` e ADR 0008 cobrem publicação e recuperação de FR-024. |
+| Regressão SC-001–SC-006, SC-009 | CIs verdes nos PRs das Phases 31 e 33 (inclusive E2E e SC-004). |
+
+**Blocos**
+
+| Bloco | Phase | Depende de | Resultado verificável | Branch → PR |
+|---|---|---|---|---|
+| **S0 — decisões L4** | 30 | este plano | ADR 0008 e G41–G45 aceitas; recursos externos solicitados | `docs/l4-spec` → `main` (junto com o plano L4) |
+| **P1 — versão publicável (v1)** | 31 | S0 (itens 1–6) | Testes primeiro; cabeçalhos, log, CIDR, comandos de liberação, migration inicial regenerada e congelada, imagens/Compose/scripts, CI de imagens, guias; CIs verdes; imagens `sha-…` publicadas | `feat/l4-p1-versao-publicavel` → `main` |
+| **P2 — primeira publicação, cópias e ensaios** | 32 | P1 na `main`; S0 item 7 | A e B no ar (§15), cópias e aviso de falha de cópia, ensaios de A e B (§16); itens “verificar” conferidos; guias corrigidos | `docs/l4-p2-publicacao` → `main` |
+| **P3 — migration incremental e agendador (v2)** | 33 | P1 (pode correr em paralelo à P2) | Testes primeiro; migration `PermissoesAgendadorSessoes` validada em banco novo e na atualização; papel agendador; aviso; serviço `agendador`; CIs verdes; imagens v2 | `feat/l4-p3-agendador` → `main` |
+| **P4 — atualização publicada e agendamento** | 34 | P2 concluída e P3 na `main` | Ensaio pré-migration, (a) em B, (b) em A, A/B na v2, jobs semanais, aviso de falha da limpeza (§17) | `docs/l4-p4-atualizacao` → `main` |
+| **P5 — polish e aceite L4** | 35 | P4 | README, SC-008, registro SC-007 com tempos e assistência, status do plano | `docs/l4-aceite` → `main` |
+
+As fases de código (31, 33) partem da `main` e abrem PR para a `main` — os CIs só rodam
+nesse alvo, e a imagem publicada precisa vir da `main` (FR-030). Não há branch integradora
+na L4. Cada fase: testes primeiro (TDD), aceite completo, checkpoint em tasks.md e **nenhum
+commit sem aprovação do mantenedor**. A P3 pode ser desenvolvida em paralelo à P2 (parte da
+`main` com a P1); o que a spec exige é que a v1 esteja publicada com dados e copiada antes de
+aplicar a v2 (FR-015), por isso a P4 só começa com P2 e P3 concluídas. A P3 **não regenera** a
+migration inicial: o teste de congelamento da P1 falharia.
+
+### Riscos (L4)
+
+| Risco | Mitigação |
+|---|---|
+| Restauração do Dokploy sobrescreve com `--clean` o banco indicado | Sempre `<banco>_restauracao`; promoção só após validar o marcador (D49); guia destaca o campo. |
+| Cópia sem ACL/dono restaura sem privilégios | `bps-reaplicar-privilegios.sql` na promoção; CI compara com banco recém-migrado. |
+| Lista de GRANTs do script divergir das migrations | Mesmo teste do CI; a Phase 33 atualiza os dois no mesmo PR. |
+| Token do R2 sem permissão de apagar → retenção falha | Verificar list/delete na Phase 32; ciclo de vida do R2 como segunda barreira. |
+| Segredo no texto da notificação de backup | Falha provocada conferida; canal privado; v0.31.7 omite credenciais S3 nos logs; se vazar, trocar o token e reavaliar o canal. |
+| Job agendado sem aviso quando o container `agendador` não existe | `restart: unless-stopped`; conferência do serviço em cada deploy; serviço externo de “dead man’s switch” avaliado para produção (D51). |
+| `.env` do Dokploy em texto plano no host | Acesso SSH/painel só do mantenedor; segredos também no registro fora da VPS para rotação; produto derivado avalia o Secrets Provider. |
+| Sub-rede da rede isolada mudar e o limite de login voltar a ser global | Verificação do limite por cliente após cada deploy (quickstart §15); sub-rede registrada. |
+| Imagem de migrations grande (SDK) | Baixada uma vez por versão; bundle reavaliado depois (D42). |
+| Regenerar a migration inicial na v1 invalidar bancos locais | Mesmo procedimento da L2.1/L3 (recriar pela §3); é a última vez, garantida pelo teste de congelamento. |
+| Credenciais reais em evidências | Checkpoints e `ensaios-restauracao.md` só com nomes, tags, tempos e códigos; Gitleaks no CI. |
+
+## Complexity Tracking (L4)
+
+| Item | Por que é necessário | Alternativa mais simples rejeitada porque |
+|---|---|---|
+| Imagem `bps-postgres` própria | O Compose de publicação não tem os arquivos do repositório; init e scripts privilegiados precisam estar na versão em execução | Bind mount do `init-db.sh` (não existe no Compose Raw); colar scripts no terminal (sem versão nem teste) |
+| Banco de preparo + promoção na restauração | A restauração do Dokploy sobrescreve sem validar o alvo | Restaurar direto no destino: dados apagados antes de saber se a cópia é da empresa certa |
+| Serviço `agendador` sempre ativo | Schedule Job de Compose só faz `docker exec` em container rodando | Job “Server” com `docker compose run`: expõe o socket Docker e mistura credenciais |
+| Aviso de falha dentro do host operacional | O Dokploy não notifica job com falha | `curl` na imagem ou serviço externo: amplia a imagem ou acrescenta terceiro |
+| Última regeneração da migration inicial na v1 | Recuperação (b) do FR-032 volta à v1, que precisa dos comandos de liberação | Tipos novos só na v2: a volta à v1 ficaria sem `revogar-todas`/`revisar` |
