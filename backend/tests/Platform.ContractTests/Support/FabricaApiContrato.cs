@@ -37,6 +37,7 @@ public sealed class FabricaApiContrato : WebApplicationFactory<Program>
     private readonly string _ambiente;
     private readonly BuildInterfaceSintetico? _buildProprio;
     private readonly string _diretorioWebRoot;
+    private readonly IReadOnlyDictionary<string, string?> _configuracao;
 
     /// <summary>
     /// Cria a fábrica.
@@ -46,13 +47,16 @@ public sealed class FabricaApiContrato : WebApplicationFactory<Program>
     /// <param name="ambiente">Ambiente do host (Production por padrão).</param>
     /// <param name="build">Build da interface usado como web root; nulo cria um build sintético completo.</param>
     /// <param name="semBuild">Usa um web root vazio (sem interface), ignorando <paramref name="build"/>.</param>
+    /// <param name="configuracao">Chaves de configuração extras (ex.: <c>Publicacao:NaoIndexar</c>), aplicadas por <c>UseSetting</c>.</param>
     public FabricaApiContrato(
         OpcoesInstalacaoTenant? opcoes = null,
         IVerificadorIdentidadeBancoTenant? verificador = null,
         string ambiente = "Production",
         BuildInterfaceSintetico? build = null,
-        bool semBuild = false)
+        bool semBuild = false,
+        IReadOnlyDictionary<string, string?>? configuracao = null)
     {
+        _configuracao = configuracao ?? new Dictionary<string, string?>();
         _opcoes = opcoes ?? CriarOpcoesValidas();
         _verificador = verificador ?? new VerificadorIdentidadeBancoFake(() => Task.FromResult(MarcadorPronto()));
         _ambiente = ambiente;
@@ -126,6 +130,11 @@ public sealed class FabricaApiContrato : WebApplicationFactory<Program>
         builder.UseSetting("ProtecaoDados:ArquivoSenhaCertificado", _certificado.ArquivoSenha);
         builder.UseSetting("Sessao:InatividadeMinutos", "30");
         builder.UseSetting("Sessao:TetoAbsolutoMinutos", "600");
+        foreach ((string chave, string? valor) in _configuracao)
+        {
+            builder.UseSetting(chave, valor);
+        }
+
         builder.ConfigureLogging(registro => registro.AddProvider(new ProvedorLogsContrato(Logs)));
         builder.ConfigureTestServices(servicos =>
         {

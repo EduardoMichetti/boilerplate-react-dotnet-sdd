@@ -1,0 +1,20 @@
+# Imagem bps-postgres (D42, D43, D49; operations §10.5): PostgreSQL oficial + init da instalação +
+# scripts privilegiados executados como superusuário DENTRO do container da empresa (docker exec).
+# Contexto de build: raiz do repositório
+#   docker build -f infra/docker/Dockerfile.postgres -t bps-postgres:<tag> .
+# Sem segredo na imagem: senhas chegam por variáveis do Compose (init-db.sh) ou pela entrada padrão.
+FROM postgres:18.7
+
+# Versão da imagem (D41): o CI de publicação passa sha-<12 hex>; build local fica "local".
+ARG VERSAO_IMAGEM=local
+LABEL org.opencontainers.image.title="bps-postgres" \
+      org.opencontainers.image.version="${VERSAO_IMAGEM}"
+
+# Banco, roles técnicas e login do operador na primeira criação do volume.
+COPY --chmod=0755 ["infra/docker/init-db.sh", "/docker-entrypoint-initdb.d/init-db.sh"]
+
+# Scripts da §10.5 e os privilégios da cadeia de migrations desta versão.
+COPY --chmod=0755 ["infra/docker/bps-preparar-agendador.sh", "infra/docker/bps-preparar-restauracao.sh", \
+                   "infra/docker/bps-promover-restauracao.sh", "infra/docker/bps-impressao-banco.sh", \
+                   "/usr/local/bin/"]
+COPY --chmod=0644 ["infra/docker/bps-reaplicar-privilegios.sql", "/usr/local/share/bps/bps-reaplicar-privilegios.sql"]

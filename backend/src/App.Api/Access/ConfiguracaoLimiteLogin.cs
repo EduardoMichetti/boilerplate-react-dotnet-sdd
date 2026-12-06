@@ -6,6 +6,19 @@ using System.Threading.RateLimiting;
 using App.Api.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using IPNetwork = System.Net.IPNetwork;
+
+/// <summary>
+/// Proxies confiáveis lidos de <c>CabecalhosEncaminhados:ProxiesConfiaveis</c>: endereços IP
+/// (<c>KnownProxies</c>) e redes CIDR (<c>KnownIPNetworks</c>, D45). Vazio = não processar <c>X-Forwarded-*</c>.
+/// </summary>
+/// <param name="Enderecos">Endereços IP individuais.</param>
+/// <param name="Redes">Redes em notação CIDR.</param>
+public sealed record ProxiesConfiaveis(IReadOnlyList<IPAddress> Enderecos, IReadOnlyList<IPNetwork> Redes)
+{
+    /// <summary>Nenhum endereço nem rede configurados.</summary>
+    public bool Vazio => Enderecos.Count == 0 && Redes.Count == 0;
+}
 
 /// <summary>
 /// Parâmetros do limiter de login. Em produção são fixos (5 por minuto, janela fixa, fila zero);
@@ -74,12 +87,14 @@ public static class ConfiguracaoLimiteLogin
     }
 
     /// <summary>
-    /// Lê os proxies confiáveis; vazio ou ausente (padrão L2) significa não processar <c>X-Forwarded-*</c>.
+    /// Lê os proxies confiáveis: cada item é um endereço IP ou uma rede CIDR (D45, por exemplo a rede do
+    /// proxy do Dokploy em <c>REDE_PROXY_CIDR</c>); vazio ou ausente (padrão L2) significa não processar
+    /// <c>X-Forwarded-*</c>.
     /// </summary>
     /// <param name="configuracao">Configuração.</param>
-    /// <returns>Endereços confiáveis.</returns>
-    /// <exception cref="InvalidOperationException">Endereço inválido.</exception>
-    public static IReadOnlyList<IPAddress> LerProxiesConfiaveis(IConfiguration configuracao)
+    /// <returns>Endereços e redes confiáveis.</returns>
+    /// <exception cref="InvalidOperationException">Item que não é IP nem CIDR válido (a mensagem cita só a chave).</exception>
+    public static ProxiesConfiaveis LerProxiesConfiaveis(IConfiguration configuracao)
     {
         ArgumentNullException.ThrowIfNull(configuracao);
         IConfigurationSection secao = configuracao.GetSection(ChaveProxiesConfiaveis);
@@ -88,14 +103,23 @@ public static class ConfiguracaoLimiteLogin
             : (secao.Value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         List<IPAddress> enderecos = [];
+        List<IPNetwork> redes = [];
         foreach (string valor in valores.Where(v => v.Length > 0))
         {
-            enderecos.Add(IPAddress.TryParse(valor, out IPAddress? endereco)
-                ? endereco
-                : throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"{ChaveProxiesConfiaveis} contém endereço inválido.")));
+            if (valor.Contains('/', StringComparison.Ordinal))
+            {
+                redes.Add(IPNetwork.TryParse(valor, out IPNetwork rede) ? rede : throw ItemInvalido());
+            }
+            else
+            {
+                enderecos.Add(IPAddress.TryParse(valor, out IPAddress? endereco) ? endereco : throw ItemInvalido());
+            }
         }
 
-        return enderecos;
+        return new ProxiesConfiaveis(enderecos, redes);
+
+        static InvalidOperationException ItemInvalido() =>
+            new(string.Create(CultureInfo.InvariantCulture, $"{ChaveProxiesConfiaveis} contém endereço ou rede CIDR inválidos."));
     }
 
     /// <summary>
@@ -104,10 +128,10 @@ public static class ConfiguracaoLimiteLogin
     /// <param name="servicos">Coleção de serviços.</param>
     /// <param name="proxies">Proxies confiáveis.</param>
     /// <returns>A mesma coleção.</returns>
-    public static IServiceCollection AdicionarCabecalhosEncaminhados(this IServiceCollection servicos, IReadOnlyList<IPAddress> proxies)
+    public static IServiceCollection AdicionarCabecalhosEncaminhados(this IServiceCollection servicos, ProxiesConfiaveis proxies)
     {
         ArgumentNullException.ThrowIfNull(proxies);
-        if (proxies.Count == 0)
+        if (proxies.Vazio)
         {
             return servicos;
         }
@@ -117,9 +141,14 @@ public static class ConfiguracaoLimiteLogin
             opcoes.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             opcoes.KnownProxies.Clear();
             opcoes.KnownIPNetworks.Clear();
-            foreach (IPAddress proxy in proxies)
+            foreach (IPAddress proxy in proxies.Enderecos)
             {
                 opcoes.KnownProxies.Add(proxy);
+            }
+
+            foreach (IPNetwork rede in proxies.Redes)
+            {
+                opcoes.KnownIPNetworks.Add(rede);
             }
         });
         return servicos;

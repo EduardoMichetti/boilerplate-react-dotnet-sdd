@@ -5,6 +5,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 #nullable disable
 
 namespace Platform.Infrastructure.Persistence.TenantAccess.Migrations;
+
 /// <inheritdoc />
 public partial class EsquemaInicialAcessoTenant : Migration
 {
@@ -61,7 +62,7 @@ public partial class EsquemaInicialAcessoTenant : Migration
                 table.CheckConstraint("ck_operacoes_acesso_limpeza", "(\"TipoOperacao\" = 'LimparSessoes' AND \"RetencaoDias\" IS NOT NULL AND \"InstanteCorte\" IS NOT NULL AND \"QuantidadeRemovida\" IS NOT NULL AND \"IdUsuarioAlvo\" IS NULL AND \"CodigoPermissao\" IS NULL) OR (\"TipoOperacao\" <> 'LimparSessoes' AND \"RetencaoDias\" IS NULL AND \"InstanteCorte\" IS NULL AND \"QuantidadeRemovida\" IS NULL)");
                 table.CheckConstraint("ck_operacoes_acesso_login_operador", "char_length(\"LoginOperador\") BETWEEN 1 AND 128");
                 table.CheckConstraint("ck_operacoes_acesso_resultado", "\"Resultado\" IN ('Sucesso', 'Negado', 'Falha')");
-                table.CheckConstraint("ck_operacoes_acesso_tipo_operacao", "\"TipoOperacao\" IN ('CriarConta', 'DesativarConta', 'ReativarConta', 'RedefinirSenha', 'RevogarSessoes', 'ConcederPermissao', 'RevogarPermissao', 'LimparSessoes')");
+                table.CheckConstraint("ck_operacoes_acesso_tipo_operacao", "\"TipoOperacao\" IN ('CriarConta', 'DesativarConta', 'ReativarConta', 'RedefinirSenha', 'RevogarSessoes', 'ConcederPermissao', 'RevogarPermissao', 'LimparSessoes', 'RevogarTodasSessoes', 'RevisarAcesso')");
                 table.CheckConstraint("ck_operacoes_acesso_valores_limpeza", "(\"RetencaoDias\" IS NULL OR \"RetencaoDias\" BETWEEN 1 AND 365) AND (\"QuantidadeRemovida\" IS NULL OR \"QuantidadeRemovida\" >= 0)");
             },
             comment: "Histórico append-only das operações restritas de contas, permissões e sessões (FR-033).");
@@ -371,7 +372,6 @@ public partial class EsquemaInicialAcessoTenant : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-
         migrationBuilder.Sql("""
             DO $$
             DECLARE

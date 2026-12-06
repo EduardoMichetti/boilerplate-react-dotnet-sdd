@@ -27,5 +27,11 @@ public enum TipoOperacaoAcesso
     RevogarPermissao = 6,
 
     /// <summary>Remoção de sessões encerradas além da retenção.</summary>
-    LimparSessoes = 7
+    LimparSessoes = 7,
+
+    /// <summary>Revogação de todas as sessões não revogadas da instalação (liberação após restauração, L4).</summary>
+    RevogarTodasSessoes = 8,
+
+    /// <summary>Revisão humana de contas e permissões (liberação após restauração, L4).</summary>
+    RevisarAcesso = 9
 }

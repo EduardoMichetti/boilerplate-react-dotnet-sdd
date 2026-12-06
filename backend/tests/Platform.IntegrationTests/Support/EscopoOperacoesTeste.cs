@@ -47,7 +47,8 @@ public sealed class EscopoOperacoesTeste : IAsyncDisposable
 
     /// <summary>
     /// Cria o escopo para testes de operações restritas; <paramref name="substituirServicos"/> permite
-    /// trocar um registro depois da composição real do host.
+    /// trocar um registro depois da composição real do host; <paramref name="estado"/> é o <c>EstadoTenant</c>
+    /// configurado no host (L4: <c>Inativo</c> para os comandos de liberação após restauração).
     /// </summary>
     public static EscopoOperacoesTeste Criar(
         InstalacaoTestePostgres tenant,
@@ -59,7 +60,8 @@ public sealed class EscopoOperacoesTeste : IAsyncDisposable
         Guid? overrideIdTenant = null,
         Guid? overrideIdAmbiente = null,
         Action<IServiceCollection>? substituirServicos = null,
-        bool comModuloSintetico = false)
+        bool comModuloSintetico = false,
+        EstadoTenant estado = EstadoTenant.Ativo)
     {
         ServiceCollection servicos = new();
         servicos.AddLogging();
@@ -73,7 +75,7 @@ public sealed class EscopoOperacoesTeste : IAsyncDisposable
             opcoes.IdTenant = overrideIdTenant ?? tenant.IdTenant;
             opcoes.IdAmbiente = overrideIdAmbiente ?? tenant.IdAmbiente;
             opcoes.NomeExibicaoTenant = "Tenant Teste";
-            opcoes.EstadoTenant = EstadoTenant.Ativo;
+            opcoes.EstadoTenant = estado;
             opcoes.StringsConexao = new StringsConexaoInstalacao
             {
                 BancoApp = stringConexao,

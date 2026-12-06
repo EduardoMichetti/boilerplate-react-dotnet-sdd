@@ -59,6 +59,11 @@ WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 
+# Versão da imagem (D41): o CI de publicação passa sha-<12 hex>; build local fica "local".
+# Só aparece no log AplicacaoIniciada; nenhuma resposta HTTP a expõe.
+ARG VERSAO_IMAGEM=local
+ENV Publicacao__VersaoImagem=$VERSAO_IMAGEM
+
 COPY --from=build /app/publish .
 
 # Build do Vite como web root (inclusive .vite/id-build.txt, lido na inicialização e nunca servido).

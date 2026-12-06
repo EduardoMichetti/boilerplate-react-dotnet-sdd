@@ -77,6 +77,8 @@ public static class InjecaoDependencias
         servicos.AddSingleton<IClassificadorFalhaPersistencia, ClassificadorFalhaPersistencia>();
         servicos.AddScoped<IRegistroOperacoesAcesso, RegistroOperacoesAcesso>();
         servicos.AddScoped<IRepositorioLimpezaSessoes, RepositorioLimpezaSessoes>();
+        servicos.AddScoped<IRevogacaoTodasSessoes, RevogacaoTodasSessoes>();
+        servicos.AddScoped<ILeituraRevisaoAcesso, LeituraRevisaoAcesso>();
 
         return servicos;
     }
@@ -103,6 +105,8 @@ public static class InjecaoDependencias
         servicos.AddScoped<CasoUsoConcederPermissao>();
         servicos.AddScoped<CasoUsoRevogarPermissao>();
         servicos.AddScoped<CasoUsoLimparSessoes>();
+        servicos.AddScoped<CasoUsoRevogarTodasSessoes>();
+        servicos.AddScoped<CasoUsoRevisarAcesso>();
 
         return servicos;
     }

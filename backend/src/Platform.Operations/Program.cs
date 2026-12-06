@@ -96,6 +96,19 @@ catch (OptionsValidationException ex)
     return 1;
 }
 
+// EventId 1003 (operations §10.2): versão da imagem e ambiente, em stderr (stdout é só o JSON), antes de conectar.
+try
+{
+    Console.Error.WriteLine(RegistroAplicacaoIniciada.Formatar(
+        configuracao[OpcoesPublicacao.ChaveVersaoImagem],
+        RegistroAplicacaoIniciada.AmbienteDoProcesso(Environment.GetEnvironmentVariable)));
+}
+catch (InvalidOperationException ex)
+{
+    Console.Error.WriteLine($"[CONFIGURACAO_INVALIDA] {ex.Message}");
+    return 1;
+}
+
 // 3. Execução do comando via DI scope
 using IServiceScope escopo = provedor.CreateScope();
 IServiceProvider servicos = escopo.ServiceProvider;
@@ -120,6 +133,10 @@ try
         TipoComandoOperacao.PermissaoRevogar => await servicos.GetRequiredService<CasoUsoRevogarPermissao>()
             .ExecutarAsync(comando.IdTenant, comando.IdAmbiente, comando.IdUsuario!.Value, comando.CodigoPermissao!),
         TipoComandoOperacao.SessaoLimpar => await servicos.GetRequiredService<CasoUsoLimparSessoes>()
+            .ExecutarAsync(comando.IdTenant, comando.IdAmbiente),
+        TipoComandoOperacao.SessaoRevogarTodas => await servicos.GetRequiredService<CasoUsoRevogarTodasSessoes>()
+            .ExecutarAsync(comando.IdTenant, comando.IdAmbiente),
+        TipoComandoOperacao.AcessoRevisar => await servicos.GetRequiredService<CasoUsoRevisarAcesso>()
             .ExecutarAsync(comando.IdTenant, comando.IdAmbiente),
         _ => throw new InvalidOperationException($"Tipo de comando '{comando.Tipo}' não mapeado.")
     };

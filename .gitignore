@@ -18,6 +18,7 @@ coverage/
 **/.env
 **/.env*
 !**/.env.example
+!infra/dokploy/.env.publicacao.example
 *.env*.local
 **/*.env*.local
 secrets/
