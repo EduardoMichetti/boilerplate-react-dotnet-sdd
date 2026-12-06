@@ -1,16 +1,8 @@
 name: Backend CI
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'backend/**'
-      - 'infra/**'
-      - '.github/workflows/backend-ci.yml'
-      - 'Directory.Build.props'
-      - 'Directory.Packages.props'
-      - 'global.json'
-      - '.editorconfig'
+  # Em main, roda chamado por publicacao-imagens.yml (D41), que só publica imagens depois dele.
+  workflow_call:
   pull_request:
     branches: [ main ]
     paths:
@@ -57,19 +49,27 @@ jobs:
       - name: Run tests with Testcontainers
         run: dotnet test --solution backend/Boilerplate.slnx --no-restore --minimum-expected-tests 1
 
-      # SC-004 (T199): imagens construídas neste job, verificadas junto com backend/src e o publish.
-      - name: Build Docker images (api, operations)
+      # SC-004 (T199) e restauração (T236): as quatro imagens construídas neste job.
+      - name: Build Docker images (api, operations, migrations, postgres)
         shell: bash
         run: |
           set -euo pipefail
-          docker build -f infra/docker/Dockerfile.api -t bps-api:sc004 .
-          docker build -f infra/docker/Dockerfile.operations -t bps-operations:sc004 .
+          docker build -f infra/docker/Dockerfile.api -t bps-api:ci .
+          docker build -f infra/docker/Dockerfile.operations -t bps-operations:ci .
+          docker build -f infra/docker/Dockerfile.migrations -t bps-migrations:ci .
+          docker build -f infra/docker/Dockerfile.postgres -t bps-postgres:ci .
 
       # Zero referência ao módulo sintético (backend/tests/Modules) em backend/src/**, na saída de
       # dotnet publish de App.Api e Platform.Operations e nas imagens; inconclusivo nunca aprova.
       - name: Verify SC-004 distribution
         shell: bash
-        run: infra/scripts/verificar-sc004.sh bps-api:sc004 bps-operations:sc004
+        run: infra/scripts/verificar-sc004.sh bps-api:ci bps-operations:ci
+
+      # D49 (T236): cópia com o comando do Dokploy, restauração no banco de preparo, recusa do alvo
+      # errado, promoção, privilégios iguais aos de um banco recém-migrado e API pronta.
+      - name: Verify restore with target validation (D49)
+        shell: bash
+        run: infra/scripts/verificar-restauracao.sh bps-postgres:ci bps-migrations:ci bps-operations:ci bps-api:ci
 
       # Valida o Compose com valores fictícios gerados nesta execução (nunca versionados).
       # O exemplo versionado sozinho DEVE falhar: não contém segredo utilizável.
@@ -103,6 +103,54 @@ jobs:
           fi
           rm -f "$ENV_CI"
           echo "Compose validado (A com perfis migrations/operations e override de depuração)."
+
+      # D40 (T243): o Compose de publicação só usa image:, não publica portas e não tem bind mount
+      # (o certificado chega por secrets: de File Mounts do Dokploy). Env sintético desta execução;
+      # o exemplo versionado sozinho DEVE falhar. Inconclusivo nunca aprova.
+      - name: Validate publication Compose (D40)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ENV_PUB="$RUNNER_TEMP/compose-publicacao-ci.env"
+          gerar() { openssl rand -hex 24; }
+          umask 077
+          {
+            echo "REGISTRO_IMAGENS=ghcr.io/exemplo"
+            echo "VERSAO_IMAGEM=sha-0123456789ab"
+            echo "CodigoAplicacao=boilerplate-ci"
+            echo "IdAmbiente=$(cat /proc/sys/kernel/random/uuid)"
+            echo "IdTenant=$(cat /proc/sys/kernel/random/uuid)"
+            echo "NomeExibicaoTenant=Instalacao CI"
+            echo "EstadoTenant=Inativo"
+            echo "BANCO_APP=appdb_ci"
+            echo "SENHA_SUPERUSUARIO_POSTGRES=$(gerar)"
+            echo "SENHA_OWNER=$(gerar)"
+            echo "SENHA_RUNTIME=$(gerar)"
+            echo "LOGIN_OPERADOR_ACESSO=appdb_ci_op_ci"
+            echo "SENHA_OPERADOR_ACESSO=$(gerar)"
+            echo "REDE_PROXY_CIDR=10.0.12.0/24"
+          } > "$ENV_PUB"
+          CONFIG="$(docker compose -f infra/dokploy/compose.publicacao.yaml --env-file "$ENV_PUB" \
+            --profile migrations --profile operations config --format json)"
+          rm -f "$ENV_PUB"
+          echo "$CONFIG" | jq -e '(.services | length) == 4' > /dev/null \
+            || { echo "::error::Compose de publicação inconclusivo: esperados postgres, api, migrations e operations."; exit 1; }
+          VIOLACOES="$(echo "$CONFIG" | jq -r '
+            .services | to_entries[] | .key as $s | .value |
+            (if has("build") then "\($s): build" else empty end),
+            (if ((.ports // []) | length) > 0 then "\($s): ports" else empty end),
+            (if (.image // "") == "" then "\($s): sem image" else empty end),
+            ((.volumes // [])[] | select(.type == "bind") | "\($s): bind mount \(.target)")')"
+          if [ -n "$VIOLACOES" ]; then
+            echo "::error::Compose de publicação viola D40:"
+            echo "$VIOLACOES"
+            exit 1
+          fi
+          if docker compose -f infra/dokploy/compose.publicacao.yaml --env-file infra/dokploy/.env.publicacao.example config --quiet 2>/dev/null; then
+            echo "::error::infra/dokploy/.env.publicacao.example sozinho não deveria produzir configuração válida."
+            exit 1
+          fi
+          echo "Compose de publicação validado (só image:, sem ports:, sem bind mount)."
 
       - name: NuGet Vulnerability Audit
         shell: bash

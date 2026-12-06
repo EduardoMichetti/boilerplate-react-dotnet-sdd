@@ -3,13 +3,8 @@ name: Frontend CI
 # T214 (FR-027, SC-001, NFR-011–NFR-013, D30): qualidade da interface e E2E em Chromium contra a
 # API servindo a interface. Ações fixadas por SHA; HUSKY=0 para o `prepare` não instalar hooks (G37).
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'frontend/**'
-      - 'backend/**'
-      - 'infra/**'
-      - '.github/workflows/frontend-ci.yml'
+  # Em main, roda chamado por publicacao-imagens.yml (D41), que só publica imagens depois dele.
+  workflow_call:
   pull_request:
     branches: [ main ]
     paths:

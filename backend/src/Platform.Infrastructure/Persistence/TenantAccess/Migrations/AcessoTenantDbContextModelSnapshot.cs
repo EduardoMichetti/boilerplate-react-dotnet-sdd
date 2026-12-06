@@ -303,7 +303,7 @@ namespace Platform.Infrastructure.Persistence.TenantAccess.Migrations
 
                             t.HasCheckConstraint("ck_operacoes_acesso_resultado", "\"Resultado\" IN ('Sucesso', 'Negado', 'Falha')");
 
-                            t.HasCheckConstraint("ck_operacoes_acesso_tipo_operacao", "\"TipoOperacao\" IN ('CriarConta', 'DesativarConta', 'ReativarConta', 'RedefinirSenha', 'RevogarSessoes', 'ConcederPermissao', 'RevogarPermissao', 'LimparSessoes')");
+                            t.HasCheckConstraint("ck_operacoes_acesso_tipo_operacao", "\"TipoOperacao\" IN ('CriarConta', 'DesativarConta', 'ReativarConta', 'RedefinirSenha', 'RevogarSessoes', 'ConcederPermissao', 'RevogarPermissao', 'LimparSessoes', 'RevogarTodasSessoes', 'RevisarAcesso')");
 
                             t.HasCheckConstraint("ck_operacoes_acesso_valores_limpeza", "(\"RetencaoDias\" IS NULL OR \"RetencaoDias\" BETWEEN 1 AND 365) AND (\"QuantidadeRemovida\" IS NULL OR \"QuantidadeRemovida\" >= 0)");
                         });

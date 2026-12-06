@@ -14,7 +14,9 @@ public enum TipoComandoOperacao
     ContaRevogarSessoes,
     PermissaoConceder,
     PermissaoRevogar,
-    SessaoLimpar
+    SessaoLimpar,
+    SessaoRevogarTodas,
+    AcessoRevisar
 }
 
 /// <summary>
@@ -71,6 +73,8 @@ public static class InterpretadorComandos
             ("permissao", "conceder") => TipoComandoOperacao.PermissaoConceder,
             ("permissao", "revogar") => TipoComandoOperacao.PermissaoRevogar,
             ("sessao", "limpar") => TipoComandoOperacao.SessaoLimpar,
+            ("sessao", "revogar-todas") => TipoComandoOperacao.SessaoRevogarTodas,
+            ("acesso", "revisar") => TipoComandoOperacao.AcessoRevisar,
             _ => throw new ArgumentException($"Comando '{verbo} {acao}' desconhecido.")
         };
 
@@ -141,6 +145,8 @@ public static class InterpretadorComandos
                 }
 
             case TipoComandoOperacao.SessaoLimpar:
+            case TipoComandoOperacao.SessaoRevogarTodas:
+            case TipoComandoOperacao.AcessoRevisar:
                 {
                     ValidarApenasParametrosPermitidos(parametros, ["--id-tenant", "--id-ambiente"]);
                     return new RequisicaoComando(tipo, idTenant, idAmbiente);

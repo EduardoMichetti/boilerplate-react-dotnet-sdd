@@ -2,6 +2,7 @@ namespace Platform.Infrastructure.Persistence.DesignTime;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Platform.Application.Configuration;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure.Persistence.Auditing;
 using Platform.Infrastructure.Persistence.TenantAccess;
@@ -13,6 +14,11 @@ public sealed class AcessoTenantDbContextFactory : IDesignTimeDbContextFactory<A
 {
     public AcessoTenantDbContext CreateDbContext(string[] argumentos)
     {
+        // EventId 1003 (operations §10.2): versão da imagem e ambiente em stderr, antes de qualquer conexão.
+        Console.Error.WriteLine(RegistroAplicacaoIniciada.Formatar(
+            Environment.GetEnvironmentVariable("Publicacao__VersaoImagem") ?? Environment.GetEnvironmentVariable(OpcoesPublicacao.ChaveVersaoImagem),
+            RegistroAplicacaoIniciada.AmbienteDoProcesso(Environment.GetEnvironmentVariable)));
+
         Guid? idTenantCli = null;
         Guid? idAmbienteCli = null;
 

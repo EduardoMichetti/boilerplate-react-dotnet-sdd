@@ -137,7 +137,7 @@ public sealed class TestesSuperficieInterface
 
     [Theory]
     [MemberData(nameof(RespostasDeTodosOsTipos))]
-    public async Task TodaResposta_TemCspNosniffEReferrerPolicy_SemHsts(string metodo, string caminho)
+    public async Task TodaResposta_TemCspNosniffEReferrerPolicyEHsts(string metodo, string caminho)
     {
         await using FabricaApiContrato aplicacao = new();
         using HttpClient cliente = CriarClienteComRotaDeFalha(aplicacao);
@@ -147,7 +147,8 @@ public sealed class TestesSuperficieInterface
         Assert.Equal(CspEsperada, Assert.Single(resposta.Headers.GetValues("Content-Security-Policy")));
         Assert.Equal("nosniff", Assert.Single(resposta.Headers.GetValues("X-Content-Type-Options")));
         Assert.Equal("no-referrer", Assert.Single(resposta.Headers.GetValues("Referrer-Policy")));
-        Assert.False(resposta.Headers.Contains("Strict-Transport-Security"), "HSTS fica para a L4.");
+        // L4 (D44, T230): fora de Development, toda resposta leva HSTS.
+        Assert.Equal("max-age=31536000", Assert.Single(resposta.Headers.GetValues("Strict-Transport-Security")));
     }
 
     [Theory]

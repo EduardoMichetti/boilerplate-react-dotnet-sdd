@@ -1,4 +1,3 @@
-using System.Net;
 using App.Api.Access;
 using App.Api.Diagnostics;
 using App.Api.Health;
@@ -23,6 +22,9 @@ construtor.Services.AdicionarValidacaoRequisicoes();
 
 // Fonte única do instante atual em todo o código de produção (Constituição IX).
 construtor.Services.AddSingleton(TimeProvider.System);
+
+// Publicação (D41, D44): NaoIndexar e VersaoImagem com leitura estrita; inválido impede a inicialização.
+construtor.Services.AdicionarOpcoesPublicacao();
 
 construtor.Services.AddOptions<OpcoesInstalacaoTenant>()
     .Configure<IConfiguration>((opcoes, config) =>
@@ -55,7 +57,7 @@ construtor.Services.AdicionarComposicaoModulos();
 construtor.Services.AdicionarLimiteLogin();
 construtor.Services.AdicionarInterface();
 
-IReadOnlyList<IPAddress> proxiesConfiaveis = ConfiguracaoLimiteLogin.LerProxiesConfiaveis(construtor.Configuration);
+ProxiesConfiaveis proxiesConfiaveis = ConfiguracaoLimiteLogin.LerProxiesConfiaveis(construtor.Configuration);
 construtor.Services.AdicionarCabecalhosEncaminhados(proxiesConfiaveis);
 
 construtor.Services.AddScoped<VerificacaoSaudeProntidaoInstalacao>();
@@ -65,14 +67,18 @@ construtor.Services.AdicionarOpenApiAcesso();
 
 WebApplication aplicacao = construtor.Build();
 
-// Primeiro do pipeline: CSP, nosniff e Referrer-Policy em toda resposta; no-store em /api, /openapi e /health (D26).
+// EventId 1003: versão da imagem e ambiente, uma vez, depois que o host inicia (operations §10.2).
+aplicacao.RegistrarAplicacaoIniciadaAoIniciar();
+
+// Primeiro do pipeline: CSP, nosniff e Referrer-Policy em toda resposta; HSTS fora de Development e
+// X-Robots-Tag com Publicacao:NaoIndexar (D44); no-store em /api, /openapi e /health (D26).
 aplicacao.UseMiddleware<MiddlewareCabecalhosSeguranca>();
 aplicacao.UsarSemCacheNaApi();
 
 aplicacao.UsarProblemDetailsSeguro();
 
 // Forwarded headers somente com proxies explicitamente confiáveis (G7); padrão L2: desligado.
-if (proxiesConfiaveis.Count > 0)
+if (!proxiesConfiaveis.Vazio)
 {
     aplicacao.UseForwardedHeaders();
 }

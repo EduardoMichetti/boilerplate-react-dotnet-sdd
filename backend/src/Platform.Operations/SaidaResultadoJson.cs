@@ -18,7 +18,8 @@ public static class SaidaResultadoJson
     };
 
     /// <summary>
-    /// Formata o resultado da operação em JSON.
+    /// Formata o resultado da operação em JSON. <c>contas</c> (só <c>acesso revisar</c>) é a única saída com
+    /// email e nome (operations §10.3); nunca vai para stderr.
     /// </summary>
     /// <param name="resultado">Resultado da operação.</param>
     /// <returns>String JSON serializada.</returns>
@@ -46,7 +47,9 @@ public static class SaidaResultadoJson
             resultado.RegistradaEm,
             resultado.RetencaoDias,
             resultado.InstanteCorte,
-            resultado.QuantidadeRemovida);
+            resultado.QuantidadeRemovida,
+            resultado.QuantidadeRevogada,
+            resultado.Contas);
 
         return JsonSerializer.Serialize(dto, OpcoesSerializacao);
     }
@@ -55,15 +58,25 @@ public static class SaidaResultadoJson
     /// Escreve o JSON em stdout e mensagem de diagnóstico em stderr se houver falha/negação.
     /// </summary>
     /// <param name="resultado">Resultado da operação.</param>
-    public static void Escrever(ResultadoOperacao resultado)
+    public static void Escrever(ResultadoOperacao resultado) => Escrever(resultado, Console.Out, Console.Error);
+
+    /// <summary>
+    /// Escreve o JSON em <paramref name="saida"/> e a mensagem de diagnóstico em <paramref name="erro"/> se houver falha/negação.
+    /// </summary>
+    /// <param name="resultado">Resultado da operação.</param>
+    /// <param name="saida">Destino do JSON (stdout).</param>
+    /// <param name="erro">Destino do diagnóstico (stderr).</param>
+    public static void Escrever(ResultadoOperacao resultado, TextWriter saida, TextWriter erro)
     {
         ArgumentNullException.ThrowIfNull(resultado);
+        ArgumentNullException.ThrowIfNull(saida);
+        ArgumentNullException.ThrowIfNull(erro);
 
-        Console.Out.WriteLine(Formatar(resultado));
+        saida.WriteLine(Formatar(resultado));
 
         if (!resultado.Sucesso && !string.IsNullOrWhiteSpace(resultado.MensagemDiagnostico))
         {
-            Console.Error.WriteLine($"[{resultado.Codigo}] {resultado.MensagemDiagnostico}");
+            erro.WriteLine($"[{resultado.Codigo}] {resultado.MensagemDiagnostico}");
         }
     }
 
@@ -79,5 +92,7 @@ public static class SaidaResultadoJson
         DateTimeOffset RegistradaEm,
         int? RetencaoDias,
         DateTimeOffset? InstanteCorte,
-        int? QuantidadeRemovida);
+        int? QuantidadeRemovida,
+        int? QuantidadeRevogada,
+        IReadOnlyList<ContaRevisada>? Contas);
 }

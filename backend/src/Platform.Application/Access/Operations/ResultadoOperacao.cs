@@ -18,7 +18,9 @@ public sealed record ResultadoOperacao(
     int? RetencaoDias = null,
     DateTimeOffset? InstanteCorte = null,
     int? QuantidadeRemovida = null,
-    string? MensagemDiagnostico = null)
+    string? MensagemDiagnostico = null,
+    int? QuantidadeRevogada = null,
+    IReadOnlyList<ContaRevisada>? Contas = null)
 {
     /// <summary>
     /// Indica se a operação foi executada com sucesso e persistida/auditada.
