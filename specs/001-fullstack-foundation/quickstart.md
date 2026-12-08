@@ -742,8 +742,11 @@ Seguir `docs/operacao/publicacao.md` § “Atualizar uma empresa”. Esperado:
   depois a atualização correta de A. Perda limitada ao intervalo, registrada.
 - **Agendador**: Schedule Job semanal em A e B; “Run” manual de cada um → `sucesso`,
   registro `LimparSessoes` com `PapelExecutor=Agendador` e o login do agendador; o mesmo
-  login tentando `conta criar` → `negado`. Com a senha do agendador trocada só no
-  `agendador` de B, o “Run” falha e o aviso chega ao Telegram sem segredo; senha restaurada.
+  login tentando `conta criar` → `negado`, sem registro. Falha provocada em B com a senha do
+  agendador errada só naquela execução (`docker exec -e StringsConexao__BancoApp=…` no
+  container `agendador`, sem mexer no Environment nem fazer Deploy) → `ALVO_DIVERGENTE` e o
+  aviso chega ao Telegram sem segredo; o “Run” seguinte do Schedule volta a dar sucesso.
+  (Trocar a senha no Environment também serve, mas exige dois Deploys.)
 - Um ensaio de restauração (§16) é feito antes da atualização com migration (NFR-009).
 
 ## 18. L4 — aceite e evidências

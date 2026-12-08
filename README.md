@@ -12,14 +12,15 @@ Documentos de referência:
 | EF CLI, identidades técnicas, host operacional e composição de módulos | [contracts/operations.md](specs/001-fullstack-foundation/contracts/operations.md) |
 | Comportamento da interface web (telas, erros, nova entrada, abas, E2E) | [contracts/ui.md](specs/001-fullstack-foundation/contracts/ui.md) |
 | Roteiro de validação e matriz de aceite | [quickstart.md](specs/001-fullstack-foundation/quickstart.md) |
-| Decisões | [ADR 0001](docs/adr/0001-single-tenant-per-deploy.md) (single-tenant por deploy), [ADR 0002](docs/adr/0002-sessoes-e-operacao-acesso-local.md) (sessões e operação de acesso), [ADR 0003](docs/adr/0003-tratamento-de-erros-e-validacao.md) (erros e validação), [ADR 0004](docs/adr/0004-interface-servida-pela-api.md) (interface servida pela API), [ADR 0005](docs/adr/0005-composicao-de-modulos.md) (composição de módulos), [ADR 0006](docs/adr/0006-stack-de-crescimento-do-frontend.md) (stack de crescimento do frontend), [ADR 0007](docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md) (casca autenticada e módulos no frontend) |
+| Publicação, cópias e recuperação (L4) | [docs/operacao/](docs/operacao/): [preparação do ambiente](docs/operacao/preparacao-ambiente.md), [publicação e atualização](docs/operacao/publicacao.md), [cópias, restauração e recuperação](docs/operacao/recuperacao.md), [registro dos ensaios](docs/operacao/ensaios-restauracao.md) |
+| Decisões | [ADR 0001](docs/adr/0001-single-tenant-per-deploy.md) (single-tenant por deploy), [ADR 0002](docs/adr/0002-sessoes-e-operacao-acesso-local.md) (sessões e operação de acesso), [ADR 0003](docs/adr/0003-tratamento-de-erros-e-validacao.md) (erros e validação), [ADR 0004](docs/adr/0004-interface-servida-pela-api.md) (interface servida pela API), [ADR 0005](docs/adr/0005-composicao-de-modulos.md) (composição de módulos), [ADR 0006](docs/adr/0006-stack-de-crescimento-do-frontend.md) (stack de crescimento do frontend), [ADR 0007](docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md) (casca autenticada e módulos no frontend), [ADR 0008](docs/adr/0008-publicacao-e-recuperacao-no-dokploy.md) (publicação e recuperação no Dokploy) |
 | Regras do projeto | [Constituição](.specify/memory/constitution.md) |
 
 ---
 
 ## 🏛️ Arquitetura
 
-- **1 backend + 1 banco por instalação:** cada cliente roda na própria pilha de containers (Docker Compose local; Dokploy em produção, L4).
+- **1 backend + 1 banco por instalação:** cada cliente roda na própria pilha de containers (Docker Compose local; um Compose por empresa no Dokploy, L4 — ver [Publicação e recuperação](#-publicação-e-recuperação-l4)).
 - **Sem catálogo central:** não há banco compartilhado entre clientes nem listagem de tenants.
 - **Marcador físico do banco:** o schema `foundation` guarda uma linha singleton com `IdTenant`/`IdAmbiente`. API, tooling de migrations e host operacional conferem o marcador e a versão do esquema antes de tocar em dados; divergência responde 503 `DEPENDENCY_UNAVAILABLE` (nunca 200 vazio ou 401 silencioso).
 - **Projetos backend:** `Platform.Domain`, `Platform.Application`, `Platform.Infrastructure`, `Platform.Modules` (contrato de módulo e catálogo efetivo de permissões), `App.Composition` (lista única de módulos do produto), `App.Api` (HTTP) e `Platform.Operations` (console de operação, sem servidor HTTP).
@@ -27,13 +28,16 @@ Documentos de referência:
 
 ### Identidades do PostgreSQL por instalação
 
-As roles derivam do nome do banco da instalação (`BANCO_APP`) e são criadas por [infra/docker/init-db.sh](infra/docker/init-db.sh) na criação do volume. Os GRANTs por tabela são emitidos pela própria migration inicial.
+As roles derivam do nome do banco da instalação (`BANCO_APP`) e são criadas por [infra/docker/init-db.sh](infra/docker/init-db.sh) na criação do volume. Os GRANTs por tabela são emitidos pelas migrations (a inicial e, para o agendador, a incremental `PermissoesAgendadorSessoes` da v2).
 
 | Role | Quem usa | Pode | Não pode |
 | :--- | :--- | :--- | :--- |
 | `<banco>_owner` | Somente o serviço `migrations` | DDL e grants do banco em janela de manutenção | Ser montada na API ou usada no dia a dia |
 | `<banco>_runtime` | Somente a API | Ler marcador/permissões, DML de contas para Identity/lockout, SELECT/INSERT/UPDATE de sessões | DDL, DELETE de sessões, alterar marcador ou auditoria operacional |
-| `<banco>_operador` (grupo NOLOGIN) | Logins individuais de operador | DML de contas/concessões/sessões (único com DELETE de sessões) e INSERT de auditoria | DDL, UPDATE/DELETE de auditoria, outro banco |
+| `<banco>_operador` (grupo NOLOGIN) | Logins individuais de operador | DML de contas/concessões/sessões e INSERT de auditoria | DDL, UPDATE/DELETE de auditoria, outro banco |
+| `<banco>_agendador` (grupo NOLOGIN, v2) | Login do agendador (`LOGIN_AGENDADOR`), só no serviço `agendador` | `sessao limpar`: ler marcador e histórico de migrations, SELECT/DELETE de sessões, INSERT de auditoria com `PapelExecutor=Agendador` | Qualquer outro comando (`AUTORIZACAO_NEGADA`, sem registro), ler contas, DDL |
+
+Em banco já publicado, o grupo e o login do agendador são criados pelo passo privilegiado `bps-preparar-agendador.sh` **antes** da migration v2 (a migration não tem `CREATEROLE` e falha citando o grupo ausente); ver [operations §10](specs/001-fullstack-foundation/contracts/operations.md#10-l4--publicação-recuperação-e-agendador).
 
 Cada operador tem **login PostgreSQL individual** (`LOGIN_OPERADOR_ACESSO`, ex.: `appdb_cliente_a_op_maria`), membro de `<banco>_operador`, com senha própria. O host operacional confere `session_user`, a igualdade com `OperacaoAcesso__LoginAutorizado` e a pertença ao grupo; nome informado em argumento nunca substitui essa identidade. Detalhes em [operations.md §3](specs/001-fullstack-foundation/contracts/operations.md#3-identidades-técnicas-e-pré-requisitos-l2).
 
@@ -46,10 +50,10 @@ Cada operador tem **login PostgreSQL individual** (`LOGIN_OPERADOR_ACESSO`, ex.:
 | **L1** | Fundação do backend e persistência: modelo de usuários/permissões, migrations versionadas, liveness/readiness, Compose local e CI. | **Concluído** |
 | **L2** | Autenticação e acesso local ao tenant: sessão por cookie revogável, antiforgery, `/me` e `/context`, host operacional de contas/permissões e `sessao limpar`. | **Concluído** |
 | **L2.1** | Sessão por inatividade (padrão 30 min) + teto absoluto (padrão 600 min), registro de uso, motivo da negação só no log, limpeza pela expiração efetiva e contrato 2.1.0. | **Concluído** |
-| **L3** | Interface web de acesso (React 19 + TypeScript + Vite) servida pela API, casca autenticada, nova entrada no próprio local, composição de módulos no backend, E2E bloqueantes e CI do frontend. | Implementado; aceite final (CI verde e SC-001 manual) no PR para `main` |
-| **L4** | Publicação Dokploy/VPS, TLS, backups e restauração por instalação, agendamento externo de `sessao limpar`. | Planejado |
+| **L3** | Interface web de acesso (React 19 + TypeScript + Vite) servida pela API, casca autenticada, nova entrada no próprio local, composição de módulos no backend, E2E bloqueantes e CI do frontend. | **Concluído** |
+| **L4** | Publicação por empresa no Dokploy/VPS (homologação) com imagens validadas no GHCR privado, HTTPS, cópias externas no R2 e restauração validada por empresa, atualização da versão publicada com primeira migration incremental (v2) e agendamento externo de `sessao limpar` com aviso de falha. | **Concluído** (homologação; produção de um produto derivado exige nova execução por outro operador, SC-007) |
 
-O que a L3 **não** entrega: cadastro público, reset de senha por email/HTTP, JWT/refresh, listagem de tenants, módulos de negócio (só o mecanismo e um módulo sintético de teste), módulos no frontend (entram com o primeiro módulo de negócio real, [ADR 0007 §4](docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md)), deploy e backup/restauração.
+O que a fundação **não** entrega: cadastro público, reset de senha por email/HTTP, JWT/refresh, listagem de tenants, módulos de negócio (só o mecanismo e um módulo sintético de teste), módulos no frontend (entram com o primeiro módulo de negócio real, [ADR 0007 §4](docs/adr/0007-casca-autenticada-e-modulos-no-frontend.md)), ambiente de produção (a L4 publica só a homologação) e monitoramento externo do agendador.
 
 ---
 
@@ -108,6 +112,7 @@ Preencha os valores marcados como “definir valor privado”. Arquivos `infra/.
 | `SENHA_OWNER` | Somente o serviço `migrations`. |
 | `SENHA_RUNTIME` | Somente a `api`. |
 | `LOGIN_OPERADOR_ACESSO`, `SENHA_OPERADOR_ACESSO` | Somente o serviço `operations` (login individual). |
+| `LOGIN_AGENDADOR`, `SENHA_AGENDADOR` | Login do agendador (v2): o `init-db.sh` cria o grupo `<BANCO_APP>_agendador` e este login; sem eles a migration v2 falha. Banco local anterior à v2: recrie o volume (abaixo). |
 | `Sessao__InatividadeMinutos` | Opcional. Janela de inatividade da sessão, inteiro **5–240**, padrão **30**; não pode ser maior que o teto. Vazio = padrão; fora da faixa ou não inteiro impede a API de iniciar. |
 | `Sessao__TetoAbsolutoMinutos` | Opcional. Teto absoluto da sessão desde o login, inteiro **30–720**, padrão **600**. Vazio = padrão; fora da faixa ou não inteiro impede a API de iniciar. |
 | `Sessao__PrazoAbsolutoMinutos` | **Obsoleta (L2.1).** Não defina: com valor, a API não inicia e o diagnóstico indica as duas chaves acima. |
@@ -167,7 +172,8 @@ Exemplo: `Invoke-Expression "$op conta criar --id-tenant <IdTenant> --id-ambient
 - Senhas **nunca** vão em argumento, variável de ambiente, stdout ou arquivo; argumentos como `--senha`/`--actor` são rejeitados. Para automação (G32), envie senha e confirmação por pipe com `run --rm -T operations ...`, gerando a senha em memória e sem imprimi-la — como faz o roteiro dos E2E.
 - `permissao conceder` aceita somente códigos do **catálogo efetivo** (fundação + módulos compostos); fora dele, `PERMISSAO_DESCONHECIDA`.
 - Saída: um objeto JSON em stdout (`idOperacao`, `resultado` `sucesso`/`negado`/`falha`, `codigo`…); exit code 0 somente para sucesso persistido e auditado. Toda execução com alvo validado grava um `RegistroOperacaoAcesso` com o login individual do operador.
-- **`sessao limpar` não roda sozinho:** a API não tem job, timer nem `IHostedService` de limpeza. O agendamento externo (cron/Dokploy) é da L4; até lá, execute manualmente.
+- **`sessao limpar` não roda dentro da API:** a API não tem job, timer nem `IHostedService` de limpeza. Localmente, execute manualmente; publicado, um Schedule Job semanal do Dokploy executa o comando no serviço `agendador` com o login do agendador e avisa falhas no Telegram ([publicacao.md §9](docs/operacao/publicacao.md#limpeza-semanal-de-sessões-a-partir-da-v2)).
+- **Comandos de liberação após restauração (L4):** `sessao revogar-todas` e `acesso revisar` ([operations §10](specs/001-fullstack-foundation/contracts/operations.md#10-l4--publicação-recuperação-e-agendador), [recuperacao.md §5](docs/operacao/recuperacao.md#5-liberação-depois-da-restauração)).
 
 Contrato completo em [operations.md §5](specs/001-fullstack-foundation/contracts/operations.md#5-host-operacional-l2--fr-033).
 
@@ -283,9 +289,35 @@ A L3 entrega o **mecanismo** ([ADR 0005](docs/adr/0005-composicao-de-modulos.md)
   - A chave obsoleta `Sessao__PrazoAbsolutoMinutos` com valor impede a inicialização.
 - **Key ring por instalação:** `ProtecaoDados__DiretorioChaves` aponta para um volume privado da instalação (`chaves_protecao_dados` no Compose). O discriminador do Data Protection combina `CodigoAplicacao/IdAmbiente/IdTenant`. Perder o volume invalida as sessões em curso.
 - **Certificado em produção:** fora de Development, `ProtecaoDados__ArquivoCertificado` (PFX com chave privada) é obrigatório e `ProtecaoDados__ArquivoSenhaCertificado` aponta para um arquivo com a senha. Monte ambos como arquivos privados; nunca em Git, imagem ou build argument.
-- **Proxies:** `X-Forwarded-*` não é processado na L2 (`CabecalhosEncaminhados:ProxiesConfiaveis` vazio).
+- **Proxies:** localmente `X-Forwarded-*` não é processado (`CabecalhosEncaminhados:ProxiesConfiaveis` vazio). Publicado (L4), a lista recebe a sub-rede da rede isolada da empresa (`REDE_PROXY_CIDR`), por onde entra o Traefik; sem ela o limite de login fica global e a interface falha no antiforgery ([publicacao.md §8](docs/operacao/publicacao.md#8-domínio-com-https-reativação-e-rede-do-proxy)).
+- **Fora de Development (L4):** `Strict-Transport-Security: max-age=31536000` e, com `Publicacao__NaoIndexar=true` (homologação), `X-Robots-Tag: noindex, nofollow`.
 
 Detalhes em [ADR 0002](docs/adr/0002-sessoes-e-operacao-acesso-local.md) e [operations.md §4](specs/001-fullstack-foundation/contracts/operations.md#4-contrato-http-l2).
+
+---
+
+## 🚀 Publicação e recuperação (L4)
+
+Decisões em [ADR 0008](docs/adr/0008-publicacao-e-recuperacao-no-dokploy.md) (research D40–D51); contrato dos comandos e scripts em [operations §10](specs/001-fullstack-foundation/contracts/operations.md#10-l4--publicação-recuperação-e-agendador); roteiro de validação em [quickstart §13–§18](specs/001-fullstack-foundation/quickstart.md#l4--publicação-e-recuperação-roteiro-de-validação). Os guias são escritos para quem opera, passo a passo, com o que esperar em cada comando:
+
+| Tópico | Guia |
+| :--- | :--- |
+| VPS, Dokploy com 2FA, DNS, buckets e tokens do R2 (com a sonda [sonda-r2.sh](infra/scripts/sonda-r2.sh)), bot do Telegram, leitura do GHCR | [preparacao-ambiente.md](docs/operacao/preparacao-ambiente.md) |
+| Publicar uma empresa: registro dos valores ([gerar-valores-empresa.ps1](infra/scripts/gerar-valores-empresa.ps1)), Compose Raw, variáveis, certificado, primeira migration, conta sintética, domínio e rede do proxy, verificações | [publicacao.md §1–§10](docs/operacao/publicacao.md) |
+| Limpeza semanal de sessões (Schedule Job no serviço `agendador`, aviso de falha) | [publicacao.md §9](docs/operacao/publicacao.md#limpeza-semanal-de-sessões-a-partir-da-v2) |
+| Atualizar a versão publicada (pausa curta, cópia `pre-atualizacao`, passo privilegiado, migration incremental, conferência por `diff`) e os dois caminhos de recuperação (migration falhou; versão nova falhou depois da migration) | [publicacao.md — Atualizar uma empresa](docs/operacao/publicacao.md#atualizar-uma-empresa) |
+| Cópias por empresa no R2, avisos, restauração no banco de preparo com promoção validada, liberação (`revogar-todas`, `revisar`), ensaio e reconstrução após perda da VPS | [recuperacao.md](docs/operacao/recuperacao.md) |
+| Ensaios realizados (data, empresa, ponto, tempos, resultado) | [ensaios-restauracao.md](docs/operacao/ensaios-restauracao.md) |
+
+Resumo do desenho:
+
+- **Um Compose Raw por empresa** ([infra/dokploy/compose.publicacao.yaml](infra/dokploy/compose.publicacao.yaml)): `postgres`, `api`, `agendador` e os profiles pontuais `migrations` e `operations`; só `image:` (nunca `build:`), nenhuma porta publicada e nenhum bind mount (o CI confere). Variáveis por empresa na aba Environment ([.env.publicacao.example](infra/dokploy/.env.publicacao.example)); cada serviço recebe só a própria credencial.
+- **Rede isolada por empresa:** a `api` fica só na rede da empresa, à qual o Traefik do Dokploy se liga; HTTPS com Let's Encrypt e redirecionamento `308` pelo Traefik.
+- **Imagens validadas:** [publicacao-imagens.yml](.github/workflows/publicacao-imagens.yml) roda Backend CI e Frontend CI num commit da `main` e só então publica `bps-api`, `bps-migrations`, `bps-operations` e `bps-postgres` no GHCR privado com a mesma tag `sha-<12 hex>`; sem `latest`, tag existente nunca sobrescrita. A `api` registra a versão no log `Aplicação iniciada. VersaoImagem: …`.
+- **Scripts privilegiados na imagem `bps-postgres`** ([infra/docker/](infra/docker/)): preparo e promoção da restauração, reaplicação de privilégios, impressão do banco para comparação e preparo do agendador.
+- **Cópias:** rotinas `diaria` (7), `semanal` (4) e `pre-atualizacao` (3) por empresa, cada uma no próprio bucket do R2 com token restrito, regras de expiração como segunda barreira e aviso de falha no Telegram. RPO 24 h e RTO 4 h na homologação ([recuperacao.md §1](docs/operacao/recuperacao.md#1-valores-de-recuperabilidade-ambiente-de-validação-l4)).
+- **Restauração nunca no banco em uso:** sempre em `<banco>_restauracao`, promovida só depois de conferir o marcador da empresa e reaplicar os privilégios; o banco anterior fica preservado como `<banco>_anterior_<UTC>`.
+- **Verificação local da restauração:** [verificar-restauracao.sh](infra/scripts/verificar-restauracao.sh) exercita preparo, alvo errado, promoção, privilégios e o agendador com as quatro imagens (também no CI).
 
 ---
 
@@ -314,13 +346,16 @@ A fundação armazena somente dois campos pessoais por conta (Constituição VI)
 - validação de `infra/compose.yaml` com valores fictícios gerados na execução, e confirmação de que `infra/.env.example` sozinho falha;
 - auditoria NuGet bloqueando vulnerabilidades altas/críticas;
 - Gitleaks contra secrets. Falso-positivo só é aceito após triagem, por fingerprint exato em [.gitleaksignore](.gitleaksignore) (nunca por regra ou caminho inteiro).
-- build das imagens `api` e `operations` e verificação de distribuição do SC-004 ([verificar-sc004.sh](infra/scripts/verificar-sc004.sh)).
+- build das imagens `api` e `operations` e verificação de distribuição do SC-004 ([verificar-sc004.sh](infra/scripts/verificar-sc004.sh));
+- L4: build das quatro imagens publicáveis, [verificar-restauracao.sh](infra/scripts/verificar-restauracao.sh) e conferência do Compose de publicação (serviços esperados, só `image:`, sem portas nem bind mount, cada serviço só com a própria credencial; o exemplo sozinho falha).
 
 [.github/workflows/frontend-ci.yml](.github/workflows/frontend-ci.yml) roda em alterações de `frontend/**`, `backend/**` e `infra/**`, com `HUSKY=0`:
 
 - job **qualidade**: `npm ci`, formatação, lint, tipos, Vitest, build, orçamento, `npm audit --audit-level=high`, nomes de pasta e Gitleaks sobre `frontend/` e `frontend/dist`;
 - job **e2e**: roteiro da stack, Chromium do Playwright, E2E, duração total no resumo do job (falha acima de 45 min, SC-001), relatório e traces como artefato em falha e `-Encerrar` ao fim.
 
-Ambos os workflows disparam em push e pull request para `main`; ações fixadas por SHA e `permissions: contents: read`.
+Ambos os workflows disparam em pull request para `main` e, no push para `main`, são chamados por `publicacao-imagens.yml`; ações fixadas por SHA e `permissions: contents: read`.
+
+[.github/workflows/publicacao-imagens.yml](.github/workflows/publicacao-imagens.yml) roda no push para `main` (alterações de `backend/**`, `frontend/**`, `infra/**`, workflows e arquivos de build): chama os dois CIs e, só com ambos verdes, publica as quatro imagens no GHCR (`packages: write` apenas nesse job). Mudanças só em `docs/**` ou `specs/**` não disparam nenhum workflow e não geram imagem nova.
 
 Pull requests seguem [.github/pull_request_template.md](.github/pull_request_template.md) (objetivo, riscos, evidências, documentação, contratos, tenants, dependências e critérios de qualidade).

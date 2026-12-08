@@ -61,6 +61,19 @@ Escreva "nenhum" quando não houver. -->
 <!-- Efeito sobre isolamento por instalação, marcador do banco, migrations, roles/grants,
 sessões e dados existentes. Migration nova: como foi validada em A e B. -->
 
+## Impacto em publicação
+
+<!-- Efeito sobre as empresas já publicadas (docs/operacao/, ADR 0008, operations §10).
+Escreva "nenhum" quando não houver, inclusive quando o PR não gera imagem nova
+(só docs/** ou specs/** não disparam publicacao-imagens.yml). -->
+
+- [ ] **Migration incremental**: nome; validada em banco novo e na atualização a partir da versão publicada (testes de atualização, data-model §10.6); a migration inicial **não** foi regenerada (teste de congelamento verde)
+- [ ] **Passo privilegiado**: roles, grupos ou logins que a migration exige e que só o superusuário cria (script em `infra/docker/`, ordem no passo 2 de "Atualizar uma empresa")
+- [ ] **Privilégios reaplicados**: `bps-reaplicar-privilegios.sql` atualizado junto com os GRANTs das migrations e `verificar-restauracao.sh` verde (privilégios iguais aos de um banco recém-migrado)
+- [ ] **Compose e variáveis**: mudanças em `infra/dokploy/compose.publicacao.yaml` e `.env.publicacao.example` (serviço novo, variável obrigatória, credencial) e o que cada empresa precisa mudar na aba Environment
+- [ ] **Recuperação**: a versão anterior continua capaz de voltar sozinha (caminhos (a) e (b) de "Atualizar uma empresa") ou a limitação está registrada
+- [ ] **Guias**: `publicacao.md`/`recuperacao.md` atualizados com os passos novos
+
 ## Dependências novas
 
 <!-- Pacote, versão, motivo, alternativa considerada e ADR/aprovação do mantenedor
@@ -85,7 +98,7 @@ admitem exceção por prazo. -->
 | API | OpenAPI atualizado e testes de entradas, respostas e erros afetados. | ☐ atende ☐ N/A |  |
 | Segurança | Verificação de secrets, permissões e vulnerabilidades com triagem registrada. | ☐ atende ☐ N/A |  |
 | Regressão | Testes proporcionais ao risco e comportamento anterior preservado ou migrado. | ☐ atende ☐ N/A |  |
-| Operação | Compose validado quando afetado; evidências de deploy e recuperação antes da produção. | ☐ atende ☐ N/A |  |
+| Operação | Compose validado quando afetado; evidências de deploy e recuperação antes da produção (`docs/operacao/ensaios-restauracao.md`, checkpoints da L4). | ☐ atende ☐ N/A |  |
 | Documentação | Instruções, decisões e contratos afetados atualizados. | ☐ atende ☐ N/A |  |
 
 <!-- Mudança exclusivamente documental dispensa build/testes de aplicação, mas exige revisão
