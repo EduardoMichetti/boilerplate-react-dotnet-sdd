@@ -684,7 +684,7 @@ Seguir `docs/operacao/publicacao.md` para A e depois B. Resultado esperado por e
 
 - Dokploy mostra `VERSAO_IMAGEM=sha-…` igual ao commit da `main`; o log da `api` tem
   `AplicacaoIniciada` com a mesma versão; nenhuma resposta anônima mostra versão.
-- `curl -sI http://a.hml.<domínio>/` → redirecionamento para `https://`;
+- `curl -sI http://a.hml.<domínio>/` → `308` para `https://`;
   `curl -sI https://a.hml.<domínio>/` → `Strict-Transport-Security: max-age=31536000`
   (sem `includeSubDomains`/`preload`) e `X-Robots-Tag: noindex, nofollow`; certificado
   válido emitido pelo Let's Encrypt.
@@ -694,10 +694,13 @@ Seguir `docs/operacao/publicacao.md` para A e depois B. Resultado esperado por e
 - Reiniciar `api` e `postgres` (Dokploy → Restart) preserva contas, concessões e a sessão
   em uso (FR-030).
 - Três rotinas de cópia ativas; “Run manual backup” da diária cria o objeto em
-  `diaria/…` no bucket da própria empresa; o token de A não lista o bucket de B.
-- **Aviso de falha de cópia**: com a Destination de B apontando temporariamente para um
-  token revogado, “Run manual backup” falha e a mensagem chega ao Telegram sem segredo;
-  Destination restaurada e nova cópia com sucesso.
+  `<appName>_postgres/diaria/` no bucket da própria empresa; regras de expiração com esse
+  prefixo; sonda do token (`infra/scripts/sonda-r2.sh`): grava, lista e apaga no próprio
+  bucket e é negado (403) no da outra empresa.
+- **Aviso de falha de cópia**: com a Secret Access Key da Destination de B trocada
+  temporariamente por um valor inválido, “Run manual backup” falha e o aviso chega ao
+  Telegram sem segredo (e sem a causa: `[command omitted]`); Destination restaurada e nova
+  cópia com sucesso.
 
 ## 16. L4 — ensaio de restauração (SC-007, NFR-009)
 
@@ -707,14 +710,18 @@ Seguir `docs/operacao/recuperacao.md` para A e, separadamente, para B. Esperado:
   `depois-<data>@exemplo.invalido` criada; impressão da **outra** empresa registrada.
 - Promoção com a identidade errada é recusada (`ALVO_DIVERGENTE`) e o destino de ensaio
   continua sem tabelas.
-- Após promover: migrations sem pendência; `api` do ensaio sobe **inativa**; login com conta
-  restaurada → empresa indisponível; cookie de sessão capturado antes da cópia → 401.
-- `sessao revogar-todas` → `sucesso` com `quantidadeRevogada` ≥ 1; `acesso revisar` antes
-  da revogação → `negado SESSOES_NAO_REVOGADAS`, depois → `sucesso` com a lista contendo
-  `antes-…` e **não** `depois-…`, permissões conferidas.
-- Reativado: login com a conta restaurada funciona; histórico de operações com os dois
-  registros atribuídos ao operador individual.
-- Impressão da outra empresa idêntica à registrada; Compose de ensaio removido.
+- Após promover: migrations sem pendência; `acesso revisar` antes da revogação →
+  `negado SESSOES_NAO_REVOGADAS` (exige que a sessão guardada ainda esteja vigente: feito em
+  até 30 min da última atividade dela); `api` do ensaio sobe **inativa** (`/health/ready`
+  503); login com conta restaurada → “Email ou senha inválidos” genérico; cookie de sessão
+  capturado antes da cópia → 401 em `/api/v1/me`.
+- `sessao revogar-todas` → `sucesso` com `quantidadeRevogada` ≥ 1; `acesso revisar` →
+  `sucesso` com a lista contendo `antes-…` e **não** `depois-…`, permissões conferidas.
+- Reativado: login com a conta restaurada funciona; histórico de operações com
+  `RevisarAcesso` (`Negado`), `RevogarTodasSessoes` e `RevisarAcesso` (`Sucesso`) atribuídos
+  ao operador individual.
+- Impressão da outra empresa idêntica à registrada; Compose de ensaio removido e a pasta dele
+  no bucket apagada.
 - Linha em `docs/operacao/ensaios-restauracao.md` com data, cópia, revisão, tempo por etapa
   e total (≤ RTO de 4 h), resultado, assistência e trechos corrigidos.
 

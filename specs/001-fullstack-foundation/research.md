@@ -1562,21 +1562,26 @@ portas e não tem bind mount. Serviços:
 | Serviço | Sempre ativo | Imagem | Rede | Observação |
 |---|---|---|---|---|
 | `postgres` | sim | `bps-postgres` | interna | volume nomeado; `mem_limit` 384m; healthcheck `pg_isready` |
-| `api` | sim | `bps-api` | interna + a do Traefik | `ASPNETCORE_ENVIRONMENT=Production`; `mem_limit` 512m; certificado de proteção de dados por *file mount* do Dokploy |
+| `api` | sim | `bps-api` | interna + a do Traefik | `ASPNETCORE_ENVIRONMENT=Production`; `mem_limit` 512m; certificado de proteção de dados por `secrets:` lidos de `../files/`, gerado por SSH nessa pasta (revisto na Phase 31: o `.pfx` é binário e o editor de File Mount é de texto; o Deploy preserva a pasta, conferido na Phase 32) |
 | `agendador` (v2) | sim, ocioso (`sleep infinity`) | `bps-operations` | interna | só credenciais do agendador (D50) |
 | `migrations` | não (profile) | `bps-migrations` | interna | credencial do owner |
 | `operations` | não (profile) | `bps-operations` | interna | credencial do operador humano |
 
-“Isolated Deployments” ligado: o Dokploy cria a rede do Compose e liga o Traefik a ela,
-sem usar a `dokploy-network` compartilhada (D45). Domínio pela aba **Domains** do serviço
+“Isolated Deployments” ligado **antes do primeiro Deploy**: o Dokploy cria a rede `<appName>`
+e liga o Traefik a ela, sem usar a `dokploy-network` compartilhada (D45). (Revisto na Phase 32:
+o Dokploy v0.31.7 marca o recurso como *Deprecated*, mas ele funcionou na empresa B; ligado
+depois, como na A, a `api` cai na `dokploy-network` e o caminho manual de D45 é necessário.)
+O `<appName>` real ganha um sufixo aleatório depois do Save. Domínio pela aba **Domains** do serviço
 `api`: `a.hml.<domínio>`/`b.hml.<domínio>`, HTTPS com Let's Encrypt (o código do Dokploy
 gera o router `web` com `redirect-to-https` e o `websecure` com `certresolver=letsencrypt`;
-**verificar** no “Preview Compose” e com `curl -I http://…`). Variáveis na aba
+conferido na Phase 32 nas labels do container e com `curl -sI http://…` → `308`; o “Preview
+Compose” não foi localizado na interface). Variáveis na aba
 Environment, mapeadas serviço a serviço por `${VAR}` (D10, sem `env_file` geral); o
 Dokploy grava o `.env` em texto plano em `/etc/dokploy/compose/<appName>/code/.env`
 (acesso ao host = acesso aos segredos; a VPS só é acessada pelo mantenedor).
 Comandos pontuais (`migrations`, `operations`) rodam por SSH no diretório do Compose:
-`docker compose -p <appName> --env-file .env run --rm <serviço> …`.
+`docker compose -p <appName> --env-file .env run --rm <serviço> …`. Os valores da aba
+Environment vão **sem aspas** (o Dokploy já as acrescenta no `.env`).
 
 **Rationale**: um Compose por empresa mantém o isolamento da ADR 0001 e permite atualizar
 ou voltar a tag de uma empresa sem tocar a outra (FR-030/FR-032). Raw evita dar ao Dokploy
@@ -1603,9 +1608,14 @@ continua igual), para não rodar duas vezes. O `ARG VERSAO_IMAGEM` vira
 AplicacaoIniciada`) da API e dos hosts — nunca em resposta (NFR-012).
 
 O Dokploy puxa com um registro cadastrado em Settings → Registry (`ghcr.io`, usuário e
-**token clássico só com `read:packages`**; a doc do Dokploy cita `write:packages`, então
-**verificar** a leitura com o escopo mínimo). Login antes do deploy de Compose corrigido na
-v0.31.6. Os pacotes devem ficar **privados** (conferir a visibilidade após o primeiro push).
+**token clássico só com `read:packages`**; a doc do Dokploy cita `write:packages`, mas o
+escopo mínimo bastou na Phase 32). Login antes do deploy de Compose corrigido na
+v0.31.6. Os pacotes devem ficar **privados**: na v1 os quatro nasceram públicos e foram
+trocados à mão (revisto na Phase 32; conferir sempre que surgir um pacote). O Deploy só baixa as
+imagens dos serviços sempre ativos (`postgres`, `api`); as dos profiles (`migrations`,
+`operations`) são baixadas por SSH com um login temporário (`read:packages`) seguido de
+`logout`, antes de cada migration, conta ou restauração, porque também podem sumir do cache do
+host (revisto na Phase 32, decisão do mantenedor de 2026-12-07).
 
 **Rationale**: “versão validada” = imagem de um commit da `main` em que todos os checks
 bloqueantes passaram (FR-030). Com `workflow_call`, a mesma execução prova os checks e
@@ -1681,8 +1691,21 @@ espalhada no Compose, sem teste automatizado; continua possível para produto de
 os containers dessa empresa. `CabecalhosEncaminhados:ProxiesConfiaveis` passa a aceitar
 redes CIDR (`KnownIPNetworks`) e recebe a sub-rede dessa rede (`REDE_PROXY_CIDR`, lida com
 `docker network inspect` no primeiro deploy e registrada). A verificação de publicação
-inclui: seis logins inválidos de um cliente recebem 429 enquanto outro cliente (outra rede)
-ainda recebe 401.
+inclui: seis logins inválidos de um cliente recebem 429 enquanto outro cliente (outra rede
+de verdade, como o celular em dados móveis) ainda recebe 401.
+
+Revisto na Phase 32:
+- `REDE_PROXY_CIDR` é **obrigatório para a interface**, não só para o limite: vazio, a API não
+  processa `X-Forwarded-Proto`, `health` responde 200, mas o login pela interface falha (500
+  em `/api/v1/antiforgery-token`). A causa exata não foi confirmada no código; a correlação
+  apareceu na empresa B e sumiu ao preencher a variável.
+- Com Isolated Deployments ligado antes do primeiro Deploy (D40), a rede é `<appName>` e o
+  Dokploy conecta o Traefik a cada Deploy. **Caminho manual**, quando a `api` ficou na
+  `dokploy-network`: `docker network connect <appName>_default dokploy-traefik` e depois
+  Advanced → Networks → **Detach dokploy-network** no serviço `api`; `REDE_PROXY_CIDR` = sub-rede
+  de `<appName>_default`. Esse caminho não é declarativo (perde-se se o Traefik ou a rede for
+  recriado). A empresa A da homologação usa esse caminho, aceito pelo mantenedor em 2026-12-07
+  porque A e B de homologação serão excluídas antes da produção.
 
 **Rationale**: sem `X-Forwarded-For` confiável, o `RemoteIpAddress` é o do Traefik e o
 limite de 5 logins/min (ADR 0002) vira global para a empresa. O IP do Traefik muda ao
@@ -1760,7 +1783,9 @@ a revisão antes de o operador ler a lista).
 serviço `postgres`, usuário `<banco>_owner` (o comando usa `-h localhost`, que o `pg_hba`
 padrão da imagem oficial aceita por `trust`), banco `<banco>`. O Dokploy executa
 `pg_dump -Fc --no-acl --no-owner … | gzip` e grava
-`<prefixo>/<appName>/<appName>-<nome>-<timestamp>.sql.gz` no destino. Por empresa, um
+`<appName>_postgres/<prefixo>/<timestamp>.sql.gz` no destino (revisto na Phase 32: o desenho
+previa `<prefixo>/<appName>/<appName>-<nome>-<timestamp>.sql.gz`; a pasta do serviço vem
+antes do prefixo). O formulário não pede senha: o `trust` local basta. Por empresa, um
 **bucket R2 privado** (`bps-hml-a-copias`, `bps-hml-b-copias`), um **token de API do R2
 restrito a esse bucket** (Object Read & Write) e uma **Destination** própria no Dokploy.
 Três rotinas por empresa, cada uma com retenção própria do Dokploy (“Keep the latest N”,
@@ -1772,10 +1797,15 @@ aplicada com `rclone delete` só nos arquivos da rotina):
 | semanal | `semanal` | `30 6 * * 0` | 4 |
 | pré-atualização | `pre-atualizacao` | sem execução periódica útil (`0 0 1 1 *`); usada por “Run manual backup” | 3 |
 
-Segunda barreira: regra de ciclo de vida do R2 por prefixo (`diaria/` 9 dias, `semanal/`
-35 dias, `pre-atualizacao/` 35 dias). Região/endpoint conforme a doc do Dokploy para R2;
-**verificar** com “Test” da Destination e, antes do primeiro uso, que o token lista e apaga
-(a retenção depende disso). O R2 criptografa em repouso; o Dokploy não cifra o arquivo
+Segunda barreira: regra de ciclo de vida do R2 por prefixo, **com o `appName`**:
+`<appName>_postgres/diaria/` 9 dias, `<appName>_postgres/semanal/` e
+`<appName>_postgres/pre-atualizacao/` 35 dias (revisto na Phase 32: as regras com o prefixo
+sozinho não casavam com nada). Por isso as regras são criadas depois do Compose e refeitas se o
+`appName` mudar (reconstrução), mantendo as antigas até a pasta antiga esvaziar. Região `auto`
+e endpoint da conta funcionaram. O **Test** da Destination só lista; a prova de que o token
+grava e apaga (a retenção depende disso) e é negado no bucket da outra empresa é a sonda
+`infra/scripts/sonda-r2.sh`, uma vez por token (aprovada nos dois sentidos na Phase 32, na
+forma manual que deu origem ao script). O R2 criptografa em repouso; o Dokploy não cifra o arquivo
 (aceito na homologação, com dados sintéticos; produto derivado reavalia). Key ring e
 certificado de proteção de dados não são copiados (FR-031).
 
@@ -1799,7 +1829,12 @@ cópia. Por isso ela nunca aponta para o banco em uso: o procedimento sempre res
 1. `bps-preparar-restauracao.sh`: cria `<banco>_restauracao` vazio, de dono `<banco>_owner`
    (recusa se já existir).
 2. Restauração do Dokploy (Compose de destino → Backups → Restore), escolhendo a Destination
-   **da mesma empresa**, a cópia, o banco `<banco>_restauracao` e o usuário `<banco>_owner`.
+   **da mesma empresa**, a cópia, o banco `<banco>_restauracao` e o usuário `<banco>_owner`
+   (conferido na Phase 32: o owner restaura sem erro de privilégio). Revisto na Phase 32: o
+   Dokploy só restaura arquivo da **pasta do próprio serviço** (“Backup file does not belong to
+   this service”). Quando o Compose de destino não fez a cópia (ensaio; reconstrução, com
+   `appName` novo), o objeto é copiado antes, no bucket da mesma empresa, para
+   `<appName-destino>_postgres/<prefixo>/`; no ensaio, essa cópia é apagada ao fim.
 3. `bps-promover-restauracao.sh <IdTenant> <IdAmbiente> [--substituir]`: lê
    `foundation.identidade_banco` do banco de preparo; diverge dos argumentos (tirados do
    registro da instalação fora da VPS) → apaga o preparo e sai com erro, **sem tocar no
@@ -1816,10 +1851,15 @@ anterior; nada, se for da mesma), `api` com `EstadoTenant=Inativo`, `sessao revo
 `acesso revisar`, conferência do conteúdo e reativação (D47).
 **Ensaio** (NFR-009, SC-007): Compose separado `bps-hml-a-ensaio`, mesmo Compose de
 publicação, mesmas `IdTenant`/`IdAmbiente`/`BANCO_APP` de A (o marcador precisa conferir),
-segredos e certificado próprios, domínio `ensaio-a.hml.<domínio>`; nunca o banco em uso nem o
+segredos e certificado próprios, domínio `ensaio-a.hml.<domínio>` e `REDE_PROXY_CIDR`
+próprio (sem ele o login pelo navegador falha, D45); nunca o banco em uso nem o
 da outra empresa. Prova do ponto de recuperação: conta sintética `antes-<data>` criada antes
 da cópia manual e `depois-<data>` criada depois — a restauração tem a primeira e não a
-segunda. Prova de não alterar B: “impressão” de B (contagem por tabela e maior
+segunda. Revisto na Phase 32: o `acesso revisar` só nega (`SESSOES_NAO_REVOGADAS`) enquanto a
+sessão restaurada for vigente (janela de inatividade de 30 min); para exercitar a negação, o
+Compose, o domínio e o alvo errado vêm antes do ponto de recuperação, e a restauração e o
+`revisar` logo depois (em B: ≈ 9 min da cópia ao `revisar`; ensaio inteiro ≈ 49 min). Com a
+instalação inativa, o login responde o `AUTH_INVALID` genérico, sem revelar o estado. Prova de não alterar B: “impressão” de B (contagem por tabela e maior
 `RegistradaEm`, `bps-impressao-banco.sh`) igual antes e depois. Ao fim, o Compose de ensaio
 é removido (com volumes).
 
@@ -1870,10 +1910,13 @@ resultado, `IdTenant` e `idOperacao` — sem segredo, email, nome ou dado de neg
 código não zero. Configuração no container `agendador`: `AvisoFalha:TokenBotTelegram` e
 `AvisoFalha:IdChatTelegram` (segredos; ausentes = aviso desligado, com aviso no log de
 inicialização). Falha ao enviar o aviso vai para stderr, sem mudar o código de saída.
-Na L4, provocar: (1) cópia com a Destination apontando para um token revogado → aviso do
+Na L4, provocar: (1) cópia com a Destination com credencial inválida → aviso do
 Dokploy chega; (2) agendador com senha errada → aviso do host chega. Conferir em ambos que a
-mensagem não contém segredo (o `errorMessage` do Dokploy vai cru; a v0.31.0 passou a
-omitir credenciais do S3 nos logs — **verificar** na falha provocada).
+mensagem não contém segredo. Revisto na Phase 32: a falha (1) foi provocada trocando a Secret
+Access Key por um valor inválido (revogar o token não tem volta e daria o mesmo aviso; o
+mantenedor dispensou o token revogado em 2026-12-07). O aviso “Database Backup Failed” chegou
+**sem segredo e também sem a causa** (`Command failed: [command omitted]`): o diagnóstico é
+feito no Dokploy, começando pelo Test da Destination.
 
 **Rationale**: um único canal para os dois tipos de falha, sem consulta manual ao log
 (NFR-009). Risco residual registrado: se o container `agendador` não existir, o `docker exec`
@@ -1891,7 +1934,13 @@ Não há `NEEDS CLARIFICATION`. Itens marcados “verificar” (região do R2 no
 mínimo do token do GHCR, list/delete do token do R2, redirecionamento HTTP → HTTPS no
 Compose, segredo na notificação de backup, restauração com usuário owner) são conferidos na
 primeira publicação (Phase 32) e registrados no checkpoint; divergência que mude o desenho
-volta ao mantenedor. Decisões que alteram a L1–L3 já entregue (última regeneração da
+volta ao mantenedor. **Resultado (2026-12-07)**: todos conferidos e registrados no checkpoint
+P2 de [tasks.md](tasks.md). As divergências (caminho no bucket e regras por `appName`,
+restauração só da pasta do próprio serviço, Isolated Deployments obsoleto mas funcional,
+`REDE_PROXY_CIDR` obrigatório para a interface, imagens dos profiles fora do Deploy, aviso
+de falha sem causa) foram revistas no texto de D40, D41, D45, D48, D49 e D51 e aceitas pelo
+mantenedor em 2026-12-07; ver também a revisão da
+[ADR 0008](../../docs/adr/0008-publicacao-e-recuperacao-no-dokploy.md#revisão-de-2026-12-07-phase-32). Decisões que alteram a L1–L3 já entregue (última regeneração da
 migration inicial na v1, CIs como workflows reutilizáveis, aviso por HTTP no host
 operacional, CIDR em `ProxiesConfiaveis`) dependem do gate S0 (plano, Phase 30 de
 [tasks.md](tasks.md)) e da [ADR 0008](../../docs/adr/0008-publicacao-e-recuperacao-no-dokploy.md).

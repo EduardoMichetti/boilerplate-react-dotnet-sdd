@@ -42,21 +42,30 @@ segredos, certificado, bucket e Destination; nada é compartilhado (ADR 0001).
    conferidos (o [§9 da preparação](preparacao-ambiente.md#9-conferência-final) marcado).
 2. Versão: no GitHub, **Actions → Publicação de imagens**, a execução verde do commit da `main`
    a publicar. O resumo do job `Imagens (GHCR)` mostra a tag `sha-<12 hex>`; anote-a como
-   `<tag>`. Em **Packages** do repositório, os quatro pacotes (`bps-api`, `bps-migrations`,
-   `bps-operations`, `bps-postgres`) devem estar **Private** (conferir na primeira publicação).
+   `<tag>`, **com** o prefixo `sha-` (sem ele, o Deploy falha no pull). Os quatro pacotes
+   (`bps-api`, `bps-migrations`, `bps-operations`, `bps-postgres`) devem estar **Private**: na
+   v1 eles nasceram públicos ([preparação §8](preparacao-ambiente.md#8-leitura-do-registro-de-imagens-github),
+   passo 4). Confira sempre que surgir um pacote novo.
 3. Arquivos da mesma versão: abra o commit da tag no GitHub e mantenha à mão
    `infra/dokploy/compose.publicacao.yaml` e `infra/dokploy/.env.publicacao.example` **desse
    commit** (não da `main` atual).
-4. Registro de imagens no Dokploy (uma vez): **Settings → Registry → Add**, registro `ghcr.io`,
-   seu usuário do GitHub e o token clássico `read:packages` (🔐 `bps-infra`) → **Test**.
-   A doc do Dokploy cita `write:packages`; **verificar** que a leitura funciona com o escopo mínimo
-   e registrar no checkpoint.
+4. Registro de imagens no Dokploy (uma vez por VPS), com os campos da
+   [preparação §8](preparacao-ambiente.md#8-leitura-do-registro-de-imagens-github), passo 5
+   (**Registry URL** `ghcr.io`; com ele vazio, o Dokploy tenta o Docker Hub). O token clássico só
+   com `read:packages` basta (conferido na homologação, embora a doc do Dokploy cite
+   `write:packages`).
 
 ## 2. Registro da instalação (fora da VPS)
 
 Na pasta da empresa no Bitwarden (`bps-hml-a`, `bps-hml-b`), crie uma anotação segura com os
 itens abaixo (data-model §10.7). Sem eles não é possível reconstruir a empresa se a VPS for
 perdida (FR-031).
+
+**Atalho:** `pwsh ./infra/scripts/gerar-valores-empresa.ps1 -Sufixo b -NomeOperador <nome> -Copiar`
+gera de uma vez `IdTenant`, `IdAmbiente`, `NomeExibicaoTenant`, `BANCO_APP`, as quatro senhas e o
+login do operador, e imprime o bloco pronto para colar na anotação segura. Ele não grava arquivo;
+limpe a área de transferência depois de colar. A tabela abaixo explica cada item (e como obtê-lo
+sem o script).
 
 | Item | Como obter |
 |---|---|
@@ -78,13 +87,20 @@ outro certificado e todos os usuários entram de novo.
 1. Dokploy → **Projects** → projeto `bps-hml` (crie se não existir) → **Create Service →
    Compose**. Nome `bps-hml-a` (ou `bps-hml-b`).
 2. Aba **General**: provedor **Raw**; cole o conteúdo de `compose.publicacao.yaml` do commit da
-   versão; **Save**. Anote o **App Name** gerado pelo Dokploy (ex.: `bps-hml-a-xxxxxx`): é o
-   `<appName>` usado nos comandos por SSH. O diretório do Compose na VPS é
-   `/etc/dokploy/compose/<appName>/code`.
-3. Ligue **Isolated Deployments** (aba Advanced/General, conforme a versão do Dokploy): o Dokploy
-   cria a rede própria do Compose e liga o Traefik a ela, sem a `dokploy-network` compartilhada
-   (D45).
+   versão; **Save**. Anote o **App Name** gerado pelo Dokploy (ex.: `bpshml-bpshmla-xxxxxx`;
+   confira com `ls /etc/dokploy/compose/` na VPS): é o `<appName>` usado nos comandos por SSH e
+   no prefixo das cópias. O diretório do Compose na VPS é `/etc/dokploy/compose/<appName>/code`.
+3. Aba **Advanced**: ligue **Isolated Deployments** e **Save**, **antes do primeiro Deploy**. O
+   Dokploy v0.31.7 o marca como *Deprecated*, mas ele funciona: cria a rede `<appName>`, liga os
+   serviços a ela (sem `dokploy-network`) e conecta o Traefik a cada Deploy (D45). Na empresa B,
+   ligado antes do primeiro Deploy, a `api` ficou só na rede da empresa. Se a conferência do
+   passo 8 mostrar `dokploy-network`, use o caminho manual descrito lá.
 4. Ainda **não** clique em Deploy.
+
+> **O `<appName>` real só vale depois do Save e ganha um sufixo** (ex.: o formulário mostrava
+> `bpshml-bpshmlb`, mas o serviço ficou `bpshml-bpshmlb-xxxxxx`). Confira-o na aba General ou
+> no log do primeiro Deploy **antes** de criar a pasta `files` (§5) e de rodar comandos por SSH;
+> uma pasta criada com o nome errado não é encontrada pelo Compose.
 
 O arquivo não tem `build:`, `ports:` nem bind mount (o Backend CI confere). O certificado chega
 por `secrets:` lidos de `../files/` (passo 5).
@@ -94,13 +110,19 @@ por `secrets:` lidos de `../files/` (passo 5).
 Aba **Environment**: cole o `.env.publicacao.example` do commit da versão e preencha com o
 registro do passo 2:
 
-- `REGISTRO_IMAGENS=ghcr.io/<dono-do-repositorio>` (minúsculas) e `VERSAO_IMAGEM=<tag>`;
+- `REGISTRO_IMAGENS=ghcr.io/<dono-do-repositorio>` (minúsculas, **o dono exato do repositório**:
+  um dono errado dá `not found` no Deploy; confira com `docker images | grep bps-`) e
+  `VERSAO_IMAGEM=<tag>` (com `sha-`, copiada do resumo do CI);
 - identidade (`CodigoAplicacao`, `IdAmbiente`, `IdTenant`, `NomeExibicaoTenant`, `BANCO_APP`);
 - segredos (`SENHA_*`, `LOGIN_OPERADOR_ACESSO`);
 - `EstadoTenant=Inativo` (a empresa só fica `Ativo` no passo 8);
-- `REDE_PROXY_CIDR` **vazio** por enquanto (passo 8);
+- `REDE_PROXY_CIDR` **vazio** por enquanto; **é obrigatório preenchê-lo no passo 8** (sem ele o
+  login da interface falha);
 - `Migracoes__PermitirInicializarBancoVazio=false` (a autorização da primeira migration vai só na
   linha de comando do passo 6).
+
+Digite os valores **sem aspas**: o Dokploy já grava `"…"` no `.env` e a `operations` recusa UUID
+com aspas.
 
 **Save**. O Dokploy grava esses valores em `/etc/dokploy/compose/<appName>/code/.env`.
 
@@ -128,14 +150,24 @@ chmod 400 protecao-dados.pfx protecao-dados.senha
 ls -l
 ```
 
-Esperado: dois arquivos, dono `1654`, permissão `-r--------`. **Verificar** na primeira
-publicação que um novo Deploy preserva a pasta `files` (a doc do Dokploy diz que ela só é
-apagada ao excluir o serviço Compose) e registrar no checkpoint.
+Esperado: dois arquivos, dono `1654`, permissão `-r--------`. O Deploy preserva a pasta `files`
+(conferido na homologação); ela só é apagada ao excluir o serviço Compose. O certificado de uma
+empresa nunca é copiado para outra, nem para o Compose de ensaio.
 
 ## 6. Primeiro Deploy e primeira migration
 
 1. Dokploy → **Deploy**. Sobem `postgres` (com `init-db.sh`: banco, roles técnicas e login do
    operador) e `api` (inativa; a readiness fica 503 até a migration).
+   Em todo comando por SSH, comece com `cd /etc/dokploy/compose/<appName>/code` (o Deploy recria
+   a pasta e o terminal antigo pode ficar com `getwd: no such file`). O arquivo é o
+   `docker-compose.yml` padrão: o `-f` não é necessário.
+
+   **Imagens `migrations` e `operations`**: o Deploy só baixa `postgres` e `api`. Antes da
+   migration, confira com `docker images | grep bps-`. Se faltar alguma com a `<tag>`, os
+   comandos dão `unauthorized`: baixe-as com o login temporário descrito no
+   [início da recuperação](recuperacao.md) (`docker login ghcr.io`, `pull` dos profiles,
+   `docker logout`). Não conte com o cache: na homologação, as imagens sumiram do host entre um
+   ensaio e outro.
 2. Por SSH, no diretório do Compose, a primeira migration, **com a inicialização de banco vazio
    autorizada só nesta execução**:
 
@@ -149,9 +181,8 @@ apagada ao excluir o serviço Compose) e registrar no checkpoint.
    ```
 
    Esperado: `[AplicacaoIniciada] … VersaoImagem=<tag>; Ambiente=Production`,
-   `Applying migration '…_EsquemaInicialAcessoTenant'` e `Done.`. Se o nome do arquivo do
-   Compose no diretório não for o padrão, acrescente `-f <arquivo>` (**verificar** na primeira
-   publicação).
+   `Applying migration '…_EsquemaInicialAcessoTenant'` e `Done.`. Um `SELECT` com falha em
+   `__EFMigrationsHistory` antes do `Applying` é esperado no banco vazio.
 3. Repetir o comando **sem** o `-e …=true` deve dizer `No migrations were applied`.
 
 Nunca deixe `Migracoes__PermitirInicializarBancoVazio=true` na aba Environment.
@@ -173,30 +204,76 @@ docker compose -p <appName> --env-file .env --profile operations run --rm operat
 
 Esperado: `"resultado":"sucesso"` nas duas saídas. Use só dados fictícios (`exemplo.invalido`).
 
+- **Senha**: de 12 a 128 caracteres, com maiúscula, minúscula, número e símbolo. Fora disso, a
+  resposta é `SENHA_FORA_DA_POLITICA`, e a tentativa fica no histórico como `Falha`.
+- A linha `Cannot load library libgssapi_krb5.so.2` na saída é ruído do driver do PostgreSQL e
+  não afeta o resultado.
+- Para ler os ids do `.env` sem as aspas que o Dokploy grava:
+  `grep -E '^(IdTenant|IdAmbiente)=' .env | tr -d '"'`.
+
 ## 8. Domínio com HTTPS, reativação e rede do proxy
 
-1. Aba **Domains** → **Add Domain**: host `a.hml.<seu-dominio>`, serviço `api`, porta `8080`,
-   path `/`, **HTTPS** ligado com **Let's Encrypt** → **Save**. No **Preview Compose**, conferir o
-   router `web` com redirecionamento para HTTPS e o `websecure` com `certresolver=letsencrypt`
-   (**verificar** e registrar).
-2. Aba **Environment**: `EstadoTenant=Ativo` → **Save** → **Deploy**.
-3. Sub-rede da rede isolada (D45). Por SSH:
+1. Confira o DNS (`getent hosts <endereço>` deve dar o IP da VPS). Aba **Domains** → **Add Domain**:
+   host `a.hml.<seu-dominio>`, **Service Name `api`** (selecione na lista; se vier vazia, use o
+   ícone de atualizar; o campo vazio salva sem erro e a rota não funciona), porta `8080`, path
+   `/`, **HTTPS** ligado com **Let's Encrypt** → **Save**. Não faça Deploy ainda.
+2. **Rede e proxy, antes de reativar.** Com o **Isolated Deployments** ligado antes do primeiro
+   Deploy (§3), a rede da empresa se chama `<appName>` (sem `_default`) e o Dokploy conecta o
+   Traefik a ela em todo Deploy. Por SSH, confira e leia a sub-rede:
 
    ```bash
+   cd /etc/dokploy/compose/<appName>/code
    docker inspect $(docker compose -p <appName> ps -q api) \
      --format '{{range $rede, $c := .NetworkSettings.Networks}}{{$rede}} {{end}}'
-   docker network inspect <rede-do-compose> --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
+   docker network inspect <appName> --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
    ```
 
-   Use a rede própria do Compose (não a `dokploy-network`). Grave a sub-rede (ex.: `10.0.12.0/24`)
-   em `REDE_PROXY_CIDR` na aba Environment e no registro da instalação → **Save** → **Deploy**.
-   Sem ela, o limite de 5 logins/min vale para a empresa inteira, não por cliente.
+   A `api` deve estar **só** em `<appName>`. Se aparecer também `dokploy-network`, o recurso não
+   bastou: use o caminho manual (final deste passo).
+3. Aba **Environment**, num único **Save**: `REDE_PROXY_CIDR=<sub-rede>` (ex.: `172.20.0.0/16`) e
+   `EstadoTenant=Ativo` → **Save** → **Deploy**. Grave a sub-rede no registro da instalação.
+
+   > **`REDE_PROXY_CIDR` é obrigatório para a interface funcionar.** Vazio, a API não processa
+   > `X-Forwarded-Proto`: `health` responde 200, mas o login falha com “Ocorreu um erro
+   > inesperado” (500 em `/api/v1/antiforgery-token`). Além disso, o limite de 5 logins/min
+   > passaria a valer para a empresa inteira, não por cliente.
+4. **Conferir que foi aplicado** (o Dokploy grava vazio como `""`, o que passa despercebido):
+
+   ```bash
+   grep '^REDE_PROXY_CIDR=' .env
+   docker exec <appName>-api-1 printenv REDE_PROXY_CIDR
+   curl -s https://<endereço>/health/ready; echo
+   docker network inspect dokploy-traefik --format '{{range $r,$c := .NetworkSettings.Networks}}{{$r}} {{end}}'
+   ```
+
+   Os dois primeiros devem mostrar a sub-rede; o Traefik deve listar `<appName>`. Se o Deploy
+   recriar a rede e a sub-rede mudar, atualize a variável e faça Deploy de novo.
+
+**Caminho manual (só se a `api` continuar na `dokploy-network`, como acontece quando o Isolated
+Deployments não foi ligado antes do primeiro Deploy).** Sem o recurso, a rede da empresa se chama
+`<appName>_default`:
+
+1. `docker network connect <appName>_default dokploy-traefik`, **antes** do passo 2;
+2. **Advanced → Networks** → serviço `api` → **Detach dokploy-network** → **Save** → **Deploy**;
+3. `REDE_PROXY_CIDR` = sub-rede de `<appName>_default`
+   (`docker network inspect <appName>_default --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'`),
+   e a conferência do passo 4 com `<appName>_default` no lugar de `<appName>`.
+
+Esse caminho **não é declarativo**: o `network connect` se perde se o Traefik ou a rede for
+recriado (a empresa passa a responder erro do proxy) e tem de ser repetido. A empresa A da
+homologação usa esse caminho (fragilidade aceita, porque ela será excluída antes da produção).
 
 ## 9. Cópias e avisos
 
-Configure as três rotinas de cópia da empresa e a notificação de falha seguindo
-[recuperacao.md §2 e §3](recuperacao.md#2-cópias-no-r2-por-empresa). Rode uma cópia manual da
-rotina `diaria` e confira o objeto em `diaria/…` no bucket **da própria empresa**.
+1. Destination e as três rotinas de cópia da empresa:
+   [recuperacao.md §2](recuperacao.md#2-cópias-no-r2-por-empresa). A sonda do token já foi
+   feita na [preparação §6.3](preparacao-ambiente.md#63-tokens-de-acesso-um-por-bucket).
+2. **Regras de expiração** no bucket da empresa, agora que o `<appName>` existe
+   ([preparação §6.4](preparacao-ambiente.md#64-regras-de-expiração-segunda-barreira-de-retenção)),
+   com o prefixo `<appName>_postgres/<rotina>/`.
+3. **Run manual backup** de cada rotina: o objeto aparece em `<appName>_postgres/<rotina>/` no
+   bucket **da própria empresa**, e o Telegram recebe “Database Backup Successful”.
+4. Aviso de falha provocado uma vez: [recuperacao.md §3](recuperacao.md#3-avisos-de-falha).
 
 ## 10. Verificações
 
@@ -206,16 +283,22 @@ registrando cada resultado no checkpoint:
 - [ ] Dokploy com `VERSAO_IMAGEM=<tag>` igual ao commit; **Logs** da `api` com
       `Aplicação iniciada. VersaoImagem: <tag>; Ambiente: Production`; nenhuma resposta anônima
       mostra a versão.
-- [ ] `curl -sI http://a.hml.<seu-dominio>/` → redirecionamento para `https://`.
+- [ ] `curl -sI http://a.hml.<seu-dominio>/` → `308` para `https://`.
 - [ ] `curl -sI https://a.hml.<seu-dominio>/` → `Strict-Transport-Security: max-age=31536000`
       (sem `includeSubDomains`/`preload`), `X-Robots-Tag: noindex, nofollow`; certificado
       Let's Encrypt válido.
-- [ ] `https://a.hml.<seu-dominio>/health/live` e `/health/ready` → 200; a conta sintética entra
-      pela interface e vê “Meu acesso”.
-- [ ] Seis logins inválidos de uma rede → o sexto recebe 429; de outra rede (ex.: celular sem
-      Wi-Fi) ainda 401.
+- [ ] `REDE_PROXY_CIDR` aplicado: `docker exec <appName>-api-1 printenv REDE_PROXY_CIDR` mostra
+      a sub-rede (§8, passo 4).
+- [ ] `curl -s https://a.hml.<seu-dominio>/health/live` e `/health/ready` → 200 (use `GET`: com
+      `curl -I` a rota responde 404).
+- [ ] **Login pela interface**: a conta sintética entra e vê “Meu acesso”. “Ocorreu um erro
+      inesperado” (500 em `/api/v1/antiforgery-token`) indica `REDE_PROXY_CIDR` vazio.
+- [ ] Seis logins inválidos de uma rede → o sexto recebe 429; de **outra rede de verdade** (celular
+      em dados móveis, não no mesmo Wi-Fi do PC) ainda 401. Na mesma rede dá falso negativo.
 - [ ] **Restart** de `api` e de `postgres` no Dokploy preserva contas, concessões e a sessão em uso.
-- [ ] Três rotinas de cópia ativas; cópia manual em `diaria/…`; o token de A não lista o bucket de B.
+- [ ] Três rotinas de cópia ativas e as três regras de expiração com o prefixo do `<appName>`;
+      cópia manual em `<appName>_postgres/diaria/` no bucket da empresa; sonda do token aprovada
+      (o token de A é negado no bucket de B).
 - [ ] Aviso de falha de cópia provocado e recebido no Telegram sem segredo
       ([recuperacao.md §3](recuperacao.md#3-avisos-de-falha)).
 
@@ -229,7 +312,20 @@ Registre no checkpoint o horário de início e fim da pausa.
 
 **Sem parar nada**
 
-1. Confira a cópia `diaria` mais recente da empresa no bucket.
+1. Confira a cópia `diaria` mais recente da empresa no bucket (`<appName>_postgres/diaria/`) e
+   **baixe as quatro imagens da tag nova** antes da pausa, com o login temporário:
+
+   ```bash
+   cd /etc/dokploy/compose/<appName>/code
+   docker login ghcr.io -u <usuario-github>
+   VERSAO_IMAGEM=<tag-nova> docker compose -p <appName> --env-file .env \
+     --profile migrations --profile operations pull
+   docker logout ghcr.io
+   ```
+
+   O `VERSAO_IMAGEM=` da linha de comando prevalece sobre o `.env`, que continua com a tag em
+   uso. Com as imagens no host, a pausa fica menor e a migration do passo 5 não falha com
+   `unauthorized`. (**A confirmar** na primeira atualização real, v2/Phase 33.)
 2. Se a versão nova exigir o passo privilegiado (ex.: v2, agendador, D43), execute-o agora no
    container `postgres` da empresa (`docker exec -i <container> bps-preparar-agendador.sh <login>`,
    senha pela entrada padrão). O roteiro da v2 (Phase 33) detalha esse passo.
@@ -244,7 +340,7 @@ Registre no checkpoint o horário de início e fim da pausa.
    ```
 
 4. Cópia **pré-atualização**: Dokploy → **Backups** → rotina `pre-atualizacao` → **Run manual
-   backup**; confira o objeto em `pre-atualizacao/…` no bucket da empresa.
+   backup**; confira o objeto em `<appName>_postgres/pre-atualizacao/` no bucket da empresa.
 5. Migration com a imagem **nova**, por SSH:
 
    ```bash
