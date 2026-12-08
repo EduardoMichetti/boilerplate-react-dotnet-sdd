@@ -523,6 +523,8 @@ mostra o teto (`sessionExpiresAt`) e a regra de inatividade
 ## 10. L4 — publicação, recuperação e primeira migration incremental
 
 **Revisão 2026-12-01** (plano L4, [research D40–D51](research.md#revisão-l4--2026-12-01)).
+**Implementado**: v1 na Phase 31 (T230–T246) e v2 na Phase 33 (T254–T262, 2026-12-08: coluna
+`PapelExecutor`, grupo do agendador, migration `20261208125622_PermissoesAgendadorSessoes`).
 As seções 1–9 continuam valendo. A L4 tem **duas versões publicadas** com efeito no banco:
 
 | Versão | Mudança de esquema | Por quê |

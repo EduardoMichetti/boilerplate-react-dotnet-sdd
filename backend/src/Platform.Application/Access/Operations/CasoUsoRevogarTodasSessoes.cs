@@ -34,7 +34,8 @@ public sealed class CasoUsoRevogarTodasSessoes(
         Guid idOperacao = contextoOperacao.IdOperacao;
         DateTimeOffset agora = contextoOperacao.InstanteOperacao;
 
-        ResultadoAutorizacaoOperador autorizacao = await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento);
+        ResultadoAutorizacaoOperador autorizacao = (await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento))
+            .RestringirA(TipoOperacaoAcesso.RevogarTodasSessoes);
         if (!autorizacao.Autorizado)
         {
             return ResultadoOperacao.CriarNegado(

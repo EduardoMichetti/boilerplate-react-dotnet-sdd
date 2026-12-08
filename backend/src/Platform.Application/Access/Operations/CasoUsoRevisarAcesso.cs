@@ -37,7 +37,8 @@ public sealed class CasoUsoRevisarAcesso(
         Guid idOperacao = contextoOperacao.IdOperacao;
         DateTimeOffset agora = contextoOperacao.InstanteOperacao;
 
-        ResultadoAutorizacaoOperador autorizacao = await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento);
+        ResultadoAutorizacaoOperador autorizacao = (await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento))
+            .RestringirA(TipoOperacaoAcesso.RevisarAcesso);
         if (!autorizacao.Autorizado)
         {
             return ResultadoOperacao.CriarNegado(

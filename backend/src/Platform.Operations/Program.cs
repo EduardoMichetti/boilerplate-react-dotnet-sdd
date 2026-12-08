@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Platform.Application.Access.Operations;
 using Platform.Application.Access.Operations.Ports;
+using Platform.Application.Auditing;
 using Platform.Application.Configuration;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure;
@@ -66,6 +67,14 @@ servicosColecao.AddOptions<OpcoesOperacaoAcesso>()
     });
 servicosColecao.AddSingleton<IValidateOptions<OpcoesOperacaoAcesso>, ValidadorOpcoesOperacaoAcesso>();
 
+// Aviso de falha da limpeza agendada (D51): definido só no container agendador.
+servicosColecao.AddOptions<OpcoesAvisoFalha>()
+    .Configure<IConfiguration>((opcoes, config) =>
+    {
+        opcoes.TokenBotTelegram = config[OpcoesAvisoFalha.ChaveTokenBotTelegram];
+        opcoes.IdChatTelegram = config[OpcoesAvisoFalha.ChaveIdChatTelegram];
+    });
+
 servicosColecao.AddSingleton(TimeProvider.System);
 servicosColecao.AddSingleton<IProvedorSenha>(_ => new LeitorSenhaConsole());
 
@@ -77,6 +86,7 @@ ServiceProvider provedor = servicosColecao.BuildServiceProvider();
 // Composição de módulos validada antes de qualquer conexão (D27, operations §9).
 if (ServicosHostOperacoes.ValidarComposicaoModulos(provedor, Console.Error) != 0)
 {
+    await AvisarFalhaDaLimpezaAsync("COMPOSICAO_INVALIDA", null);
     return 1;
 }
 
@@ -93,6 +103,12 @@ catch (OptionsValidationException ex)
         Console.Error.WriteLine($"[CONFIGURACAO_INVALIDA] {falha}");
     }
 
+    // Retenção inválida chega aqui antes do caso de uso; o aviso usa o código do contrato (operations §5).
+    bool retencaoValida = new OpcoesOperacaoAcesso
+    {
+        RetencaoSessoesDiasBruto = configuracao[OpcoesOperacaoAcesso.ChaveRetencaoSessoesDias],
+    }.RetencaoValida;
+    await AvisarFalhaDaLimpezaAsync(retencaoValida ? "CONFIGURACAO_INVALIDA" : "RETENCAO_INVALIDA", null);
     return 1;
 }
 
@@ -106,7 +122,16 @@ try
 catch (InvalidOperationException ex)
 {
     Console.Error.WriteLine($"[CONFIGURACAO_INVALIDA] {ex.Message}");
+    await AvisarFalhaDaLimpezaAsync("CONFIGURACAO_INVALIDA", null);
     return 1;
+}
+
+// Sem a configuração do aviso, "sessao limpar" avisa na inicialização que falhas não serão avisadas (D51).
+string? diagnosticoAviso = AvisoFalhaTelegram.DiagnosticoInicializacao(
+    provedor.GetRequiredService<IOptions<OpcoesAvisoFalha>>().Value, comando.Tipo);
+if (diagnosticoAviso is not null)
+{
+    Console.Error.WriteLine(diagnosticoAviso);
 }
 
 // 3. Execução do comando via DI scope
@@ -114,6 +139,7 @@ using IServiceScope escopo = provedor.CreateScope();
 IServiceProvider servicos = escopo.ServiceProvider;
 
 ResultadoOperacao resultado;
+bool limpezaIniciada = false;
 try
 {
     resultado = comando.Tipo switch
@@ -132,8 +158,7 @@ try
             .ExecutarAsync(comando.IdTenant, comando.IdAmbiente, comando.IdUsuario!.Value, comando.CodigoPermissao!),
         TipoComandoOperacao.PermissaoRevogar => await servicos.GetRequiredService<CasoUsoRevogarPermissao>()
             .ExecutarAsync(comando.IdTenant, comando.IdAmbiente, comando.IdUsuario!.Value, comando.CodigoPermissao!),
-        TipoComandoOperacao.SessaoLimpar => await servicos.GetRequiredService<CasoUsoLimparSessoes>()
-            .ExecutarAsync(comando.IdTenant, comando.IdAmbiente),
+        TipoComandoOperacao.SessaoLimpar => await ExecutarLimpezaAsync(servicos),
         TipoComandoOperacao.SessaoRevogarTodas => await servicos.GetRequiredService<CasoUsoRevogarTodasSessoes>()
             .ExecutarAsync(comando.IdTenant, comando.IdAmbiente),
         TipoComandoOperacao.AcessoRevisar => await servicos.GetRequiredService<CasoUsoRevisarAcesso>()
@@ -144,11 +169,47 @@ try
 catch (Exception ex)
 {
     Console.Error.WriteLine($"[FALHA_OPERACAO] {ex.Message}");
+
+    // Depois de iniciada, a própria limpeza já avisou a exceção.
+    if (!limpezaIniciada)
+    {
+        await AvisarFalhaDaLimpezaAsync(CasoUsoLimparSessoes.CodigoFalhaOperacao, servicos);
+    }
+
     return 1;
 }
 
 SaidaResultadoJson.Escrever(resultado);
 return resultado.Sucesso ? 0 : 1;
+
+async Task<ResultadoOperacao> ExecutarLimpezaAsync(IServiceProvider servicosEscopo)
+{
+    CasoUsoLimparSessoes casoUso = servicosEscopo.GetRequiredService<CasoUsoLimparSessoes>();
+    limpezaIniciada = true;
+    return await casoUso.ExecutarAsync(comando.IdTenant, comando.IdAmbiente);
+}
+
+// Falhas de "sessao limpar" antes do caso de uso (composição, configuração, resolução) também avisam (D51):
+// o papel ainda é desconhecido, e a porta só envia onde a configuração existe (container agendador).
+async Task AvisarFalhaDaLimpezaAsync(string codigo, IServiceProvider? servicosEscopo)
+{
+    if (comando.Tipo != TipoComandoOperacao.SessaoLimpar)
+    {
+        return;
+    }
+
+    try
+    {
+        using IServiceScope? escopoProprio = servicosEscopo is null ? provedor.CreateScope() : null;
+        IServiceProvider servicosAviso = servicosEscopo ?? escopoProprio!.ServiceProvider;
+        Guid idOperacao = servicosAviso.GetRequiredService<IContextoOperacao>().IdOperacao;
+        _ = await servicosAviso.GetRequiredService<IAvisoFalhaAgendador>().AvisarAsync(codigo, comando.IdTenant, idOperacao);
+    }
+    catch (Exception)
+    {
+        // O código de saída continua não zero; o aviso é só uma tentativa.
+    }
+}
 
 
 /// <summary>

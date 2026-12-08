@@ -159,8 +159,8 @@ public sealed class TestesPrivilegiosERestricoes(FixtureInstalacaoPostgres fixtu
     public async Task CheckDeLimpeza_RejeitaCamposForaDeLimparSessoes()
     {
         string sql = "INSERT INTO access.operacoes_acesso (\"IdOperacao\", \"IdTenant\", \"IdAmbiente\", \"LoginOperador\", \"TipoOperacao\", " +
-            "\"RegistradaEm\", \"Resultado\", \"CodigoResultado\", \"RetencaoDias\", \"InstanteCorte\", \"QuantidadeRemovida\") " +
-            "VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'op', 'CriarConta', now(), 'Sucesso', 'SUCESSO', 30, now(), 0)";
+            "\"RegistradaEm\", \"Resultado\", \"CodigoResultado\", \"RetencaoDias\", \"InstanteCorte\", \"QuantidadeRemovida\", \"PapelExecutor\") " +
+            "VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'op', 'CriarConta', now(), 'Sucesso', 'SUCESSO', 30, now(), 0, 'Operador')";
 
         PostgresException violacao = await Assert.ThrowsAsync<PostgresException>(() => ExecutarAsync(fixture.TenantA.StringConexaoOperadorUm, sql));
         Assert.Equal("ck_operacoes_acesso_limpeza", violacao.ConstraintName);

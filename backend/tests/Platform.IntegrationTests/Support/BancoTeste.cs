@@ -1,6 +1,8 @@
 namespace Platform.IntegrationTests.Support;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Platform.Application.Auditing;
 using Platform.Domain.Tenancy;
 using Platform.Infrastructure.Persistence.Auditing;
@@ -21,8 +23,24 @@ public static class BancoTeste
     /// <param name="relogio">Relógio do marcador; padrão <see cref="TimeProvider.System"/>.</param>
     /// <param name="tokenCancelamento">Token de cancelamento.</param>
     /// <returns>Tarefa da preparação.</returns>
-    public static async Task MigrarAsync(
+    public static Task MigrarAsync(
         InstalacaoTestePostgres instalacao,
+        TimeProvider? relogio = null,
+        CancellationToken tokenCancelamento = default) =>
+        MigrarAteAsync(instalacao, migracaoAlvo: null, relogio, tokenCancelamento);
+
+    /// <summary>
+    /// Igual a <see cref="MigrarAsync"/>, mas para na migration indicada (ex.: só a inicial, simulando um
+    /// banco da versão publicada antes da atualização). Nulo aplica a cadeia inteira.
+    /// </summary>
+    /// <param name="instalacao">Instalação alvo.</param>
+    /// <param name="migracaoAlvo">ID completo da última migration a aplicar; nulo = todas.</param>
+    /// <param name="relogio">Relógio do marcador; padrão <see cref="TimeProvider.System"/>.</param>
+    /// <param name="tokenCancelamento">Token de cancelamento.</param>
+    /// <returns>Tarefa da preparação.</returns>
+    public static async Task MigrarAteAsync(
+        InstalacaoTestePostgres instalacao,
+        string? migracaoAlvo,
         TimeProvider? relogio = null,
         CancellationToken tokenCancelamento = default)
     {
@@ -40,7 +58,14 @@ public static class BancoTeste
 
         await using AcessoTenantDbContext contexto = new(
             CriarOpcoesMigracao(instalacao.StringConexaoProprietario, instalacao.IdTenant, instalacao.IdAmbiente, relogio ?? TimeProvider.System));
-        await contexto.Database.MigrateAsync(tokenCancelamento);
+        if (migracaoAlvo is null)
+        {
+            await contexto.Database.MigrateAsync(tokenCancelamento);
+        }
+        else
+        {
+            await contexto.GetService<IMigrator>().MigrateAsync(migracaoAlvo, tokenCancelamento);
+        }
     }
 
     /// <summary>

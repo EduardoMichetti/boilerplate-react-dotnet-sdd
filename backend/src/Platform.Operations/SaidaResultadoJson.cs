@@ -49,7 +49,8 @@ public static class SaidaResultadoJson
             resultado.InstanteCorte,
             resultado.QuantidadeRemovida,
             resultado.QuantidadeRevogada,
-            resultado.Contas);
+            resultado.Contas,
+            resultado.PapelExecutor?.ToString());
 
         return JsonSerializer.Serialize(dto, OpcoesSerializacao);
     }
@@ -94,5 +95,6 @@ public static class SaidaResultadoJson
         DateTimeOffset? InstanteCorte,
         int? QuantidadeRemovida,
         int? QuantidadeRevogada,
-        IReadOnlyList<ContaRevisada>? Contas);
+        IReadOnlyList<ContaRevisada>? Contas,
+        string? PapelExecutor);
 }

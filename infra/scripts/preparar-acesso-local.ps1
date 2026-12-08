@@ -6,7 +6,7 @@
 
 .DESCRIPTION
     Sem parâmetros: gera `infra/.env.e2e.local` (senhas aleatórias, nunca impressas), recria só
-    os volumes deste projeto, constrói `api`/`migrations`/`operations`, aplica a migration inicial
+    os volumes deste projeto, constrói `api`/`migrations`/`operations`, aplica as migrations
     (inicialização de banco vazio autorizada apenas nessa execução), cria três contas pelo host
     operacional com a senha por pipe (G32) — `pessoa.a` e `pessoa.b` com `foundation.context.read`,
     `pessoa.sem` sem permissão —, ativa a instalação, sobe a API e espera `/health/ready`.
@@ -209,13 +209,16 @@ $valoresEnv = [ordered]@{
     SENHA_RUNTIME                           = New-SegredoAlfanumerico
     LOGIN_OPERADOR_ACESSO                   = 'appdb_e2e_op_roteiro'
     SENHA_OPERADOR_ACESSO                   = New-SegredoAlfanumerico
+    # v2: o init cria o grupo do agendador, exigido pela migration PermissoesAgendadorSessoes.
+    LOGIN_AGENDADOR                         = 'appdb_e2e_agendador_1'
+    SENHA_AGENDADOR                         = New-SegredoAlfanumerico
     Migracoes__PermitirInicializarBancoVazio = 'false'
 }
 Write-ArquivoEnv $ArquivoEnv $valoresEnv 'Instalação sintética do E2E (projeto boilerplate-e2e).'
 
 if ($env:GITHUB_ACTIONS -eq 'true') {
     # No CI, mascara os valores privados em qualquer log posterior.
-    foreach ($segredo in @($valoresEnv.SENHA_SUPERUSUARIO_POSTGRES, $valoresEnv.SENHA_OWNER, $valoresEnv.SENHA_RUNTIME, $valoresEnv.SENHA_OPERADOR_ACESSO) + @($senhasContas.Values)) {
+    foreach ($segredo in @($valoresEnv.SENHA_SUPERUSUARIO_POSTGRES, $valoresEnv.SENHA_OWNER, $valoresEnv.SENHA_RUNTIME, $valoresEnv.SENHA_OPERADOR_ACESSO, $valoresEnv.SENHA_AGENDADOR) + @($senhasContas.Values)) {
         Write-Host "::add-mask::$segredo"
     }
 }
@@ -233,7 +236,7 @@ Invoke-Compose build api migrations operations
 Write-Etapa 'Subindo o PostgreSQL'
 Invoke-Compose up -d --wait postgres
 
-Write-Etapa 'Aplicando a migration inicial (inicialização de banco vazio autorizada só nesta execução)'
+Write-Etapa 'Aplicando as migrations (inicialização de banco vazio autorizada só nesta execução)'
 Invoke-Compose --profile migrations run --rm -T -e Migracoes__PermitirInicializarBancoVazio=true migrations `
     dotnet ef database update --project Platform.Infrastructure --startup-project App.Api --context AcessoTenantDbContext `
     '--' --tenant-id $idTenant --environment-id $idAmbiente # '--' entre aspas: sem aspas o PowerShell o consome

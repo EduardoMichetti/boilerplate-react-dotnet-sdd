@@ -27,7 +27,7 @@ Restauração e ensaios: [recuperacao.md](recuperacao.md).
 | 6 | Primeiro Deploy e primeira migration | Dokploy + SSH |
 | 7 | Conta sintética | SSH |
 | 8 | Domínio com HTTPS, reativação e rede do proxy | Dokploy |
-| 9 | Cópias e avisos | Dokploy ([recuperacao.md](recuperacao.md)) |
+| 9 | Cópias, avisos e limpeza semanal de sessões | Dokploy ([recuperacao.md](recuperacao.md)) |
 | 10 | Verificações | navegador, `curl`, Dokploy |
 | — | [Atualizar uma empresa](#atualizar-uma-empresa) | Dokploy + SSH |
 
@@ -62,8 +62,8 @@ itens abaixo (data-model §10.7). Sem eles não é possível reconstruir a empre
 perdida (FR-031).
 
 **Atalho:** `pwsh ./infra/scripts/gerar-valores-empresa.ps1 -Sufixo b -NomeOperador <nome> -Copiar`
-gera de uma vez `IdTenant`, `IdAmbiente`, `NomeExibicaoTenant`, `BANCO_APP`, as quatro senhas e o
-login do operador, e imprime o bloco pronto para colar na anotação segura. Ele não grava arquivo;
+gera de uma vez `IdTenant`, `IdAmbiente`, `NomeExibicaoTenant`, `BANCO_APP`, as cinco senhas e os
+logins do operador e do agendador, e imprime o bloco pronto para colar na anotação segura. Ele não grava arquivo;
 limpe a área de transferência depois de colar. A tabela abaixo explica cada item (e como obtê-lo
 sem o script).
 
@@ -75,7 +75,8 @@ sem o script).
 | Endereço `hml` | `https://a.hml.<seu-dominio>` |
 | `SENHA_SUPERUSUARIO_POSTGRES`, `SENHA_OWNER`, `SENHA_RUNTIME` | só letras e dígitos: `openssl rand -hex 24` |
 | `LOGIN_OPERADOR_ACESSO` e `SENHA_OPERADOR_ACESSO` | login individual, ex.: `appdb_cliente_a_op_<nome>`; senha como acima |
-| Login e senha do agendador | a partir da v2 (`<BANCO_APP>_agendador_<n>`) |
+| `LOGIN_AGENDADOR` e `SENHA_AGENDADOR` | a partir da v2: login individual `<BANCO_APP>_agendador_<n>` (ex.: `appdb_cliente_a_agendador_1`), distinto do login do operador; senha como acima |
+| Token do bot e id do chat do Telegram (aviso da limpeza, v2) | já guardados (🔐 `bps-infra`, [preparação §7](preparacao-ambiente.md#7-aviso-no-telegram)); não repita na anotação da empresa |
 | Chave do R2 da empresa | já guardada na [preparação §6.3](preparacao-ambiente.md#63-tokens-de-acesso-um-por-bucket) |
 | Credencial de leitura do registro de imagens | já guardada (🔐 `bps-infra`) |
 
@@ -114,7 +115,11 @@ registro do passo 2:
   um dono errado dá `not found` no Deploy; confira com `docker images | grep bps-`) e
   `VERSAO_IMAGEM=<tag>` (com `sha-`, copiada do resumo do CI);
 - identidade (`CodigoAplicacao`, `IdAmbiente`, `IdTenant`, `NomeExibicaoTenant`, `BANCO_APP`);
-- segredos (`SENHA_*`, `LOGIN_OPERADOR_ACESSO`);
+- segredos (`SENHA_*`, `LOGIN_OPERADOR_ACESSO`, e a partir da v2 `LOGIN_AGENDADOR`);
+- a partir da v2, `AvisoFalha__TokenBotTelegram` e `AvisoFalha__IdChatTelegram` (o bot e o chat da
+  [preparação §7](preparacao-ambiente.md#7-aviso-no-telegram)). Só o serviço `agendador` os
+  recebe; vazios, a limpeza agendada roda sem aviso de falha (o log do job mostra
+  `[AVISO_FALHA_NAO_CONFIGURADO]`);
 - `EstadoTenant=Inativo` (a empresa só fica `Ativo` no passo 8);
 - `REDE_PROXY_CIDR` **vazio** por enquanto; **é obrigatório preenchê-lo no passo 8** (sem ele o
   login da interface falha);
@@ -156,8 +161,10 @@ empresa nunca é copiado para outra, nem para o Compose de ensaio.
 
 ## 6. Primeiro Deploy e primeira migration
 
-1. Dokploy → **Deploy**. Sobem `postgres` (com `init-db.sh`: banco, roles técnicas e login do
-   operador) e `api` (inativa; a readiness fica 503 até a migration).
+1. Dokploy → **Deploy**. Sobem `postgres` (com `init-db.sh`: banco, roles técnicas, login do
+   operador e, a partir da v2, grupo `<BANCO_APP>_agendador` e login do agendador), `api` (inativa;
+   a readiness fica 503 até a migration) e, a partir da v2, `agendador` (ocioso, à espera do job
+   do §9).
    Em todo comando por SSH, comece com `cd /etc/dokploy/compose/<appName>/code` (o Deploy recria
    a pasta e o terminal antigo pode ficar com `getwd: no such file`). O arquivo é o
    `docker-compose.yml` padrão: o `-f` não é necessário.
@@ -181,7 +188,8 @@ empresa nunca é copiado para outra, nem para o Compose de ensaio.
    ```
 
    Esperado: `[AplicacaoIniciada] … VersaoImagem=<tag>; Ambiente=Production`,
-   `Applying migration '…_EsquemaInicialAcessoTenant'` e `Done.`. Um `SELECT` com falha em
+   `Applying migration '…_EsquemaInicialAcessoTenant'` (a partir da v2, seguida de
+   `'…_PermissoesAgendadorSessoes'`) e `Done.`. Um `SELECT` com falha em
    `__EFMigrationsHistory` antes do `Applying` é esperado no banco vazio.
 3. Repetir o comando **sem** o `-e …=true` deve dizer `No migrations were applied`.
 
@@ -275,6 +283,45 @@ homologação usa esse caminho (fragilidade aceita, porque ela será excluída a
    bucket **da própria empresa**, e o Telegram recebe “Database Backup Successful”.
 4. Aviso de falha provocado uma vez: [recuperacao.md §3](recuperacao.md#3-avisos-de-falha).
 
+### Limpeza semanal de sessões (a partir da v2)
+
+O serviço `agendador` fica ativo e ocioso; o Schedule Job do Dokploy executa a limpeza dentro dele
+(`docker exec`), com o login do agendador, que só consegue `sessao limpar` (D50). Nenhuma
+credencial de operador humano chega a esse container.
+
+1. Confira que o grupo e o login existem e que o container está de pé:
+
+   ```bash
+   cd /etc/dokploy/compose/<appName>/code
+   docker compose -p <appName> --env-file .env ps agendador
+   docker compose -p <appName> --env-file .env exec postgres \
+     psql -U postgres -d <BANCO_APP> -Atc "SELECT rolname FROM pg_roles WHERE rolname LIKE '<BANCO_APP>_agendador%' ORDER BY 1"
+   ```
+
+   Esperado: `agendador` em execução; `<BANCO_APP>_agendador` e `<LOGIN_AGENDADOR>`.
+2. Dokploy → Compose da empresa → **Schedules** → **Add Schedule**:
+   - tipo **Compose**, serviço **`agendador`**;
+   - nome `limpeza-sessoes`, cron `0 7 * * 1` (segunda-feira, 07:00 UTC);
+   - comando:
+
+     ```bash
+     dotnet /app/Platform.Operations.dll sessao limpar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente"
+     ```
+
+     As variáveis `$IdTenant` e `$IdAmbiente` são do próprio container (vêm da aba Environment);
+     não digite os valores.
+3. **Run** manual uma vez. No log da execução, esperado: JSON com `"resultado":"sucesso"`,
+   `"papelExecutor":"Agendador"` e `"loginOperador":"<LOGIN_AGENDADOR>"`. Sem as variáveis do aviso,
+   aparece antes `[AVISO_FALHA_NAO_CONFIGURADO]`: preencha-as (§4) e faça Deploy.
+4. O login do agendador não serve para mais nada: no mesmo container,
+   `dotnet /app/Platform.Operations.dll acesso revisar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente"`
+   responde `negado` / `AUTORIZACAO_NEGADA`, sem registro no histórico.
+
+Uma falha da limpeza agendada (conexão, senha errada, retenção inválida, erro no banco) envia ao
+Telegram `Falha na limpeza agendada de sessões — tenant <IdTenant>, código <CODIGO>, operação
+<idOperacao>`, sem segredo. Se o envio falhar, o log do job mostra `[AVISO_NAO_ENVIADO]` com o
+motivo (status HTTP ou tempo limite), e o job termina com falha do mesmo jeito.
+
 ## 10. Verificações
 
 Do [quickstart §15](../../specs/001-fullstack-foundation/quickstart.md#15-l4--primeira-publicação-v1-e-cópias),
@@ -326,9 +373,22 @@ Registre no checkpoint o horário de início e fim da pausa.
    O `VERSAO_IMAGEM=` da linha de comando prevalece sobre o `.env`, que continua com a tag em
    uso. Com as imagens no host, a pausa fica menor e a migration do passo 5 não falha com
    `unauthorized`. (**A confirmar** na primeira atualização real, v2/Phase 33.)
-2. Se a versão nova exigir o passo privilegiado (ex.: v2, agendador, D43), execute-o agora no
-   container `postgres` da empresa (`docker exec -i <container> bps-preparar-agendador.sh <login>`,
-   senha pela entrada padrão). O roteiro da v2 (Phase 33) detalha esse passo.
+2. Se a versão nova exigir o passo privilegiado, execute-o agora, ainda sem pausa. Na **v2**
+   (agendador, D43): gere `LOGIN_AGENDADOR` e `SENHA_AGENDADOR` (§2; guarde-os no registro) e
+   crie grupo e login no container `postgres` da empresa, como superusuário:
+
+   ```bash
+   cd /etc/dokploy/compose/<appName>/code
+   docker exec -it <appName>-postgres-1 bps-preparar-agendador.sh <LOGIN_AGENDADOR>
+   # a senha é pedida sem eco; nunca vai para argumento nem para o histórico do shell
+   ```
+
+   Esperado: `OK <BANCO_APP>_agendador e login <LOGIN_AGENDADOR> prontos (…)`, sem senha. O script é
+   idempotente (rodar de novo só troca a senha) e recusa `LOGIN_PROIBIDO` para role técnica, login
+   do operador ou membro do grupo do operador. As roles são do cluster: a cópia
+   `pre-atualizacao` do passo 4 não as contém, e elas sobrevivem a uma restauração. Sem esse
+   passo, a migration do passo 5 falha (“Role … ausente: crie o grupo do agendador pelo passo
+   privilegiado …”) e vale a recuperação (a).
 
 **Pausa** (início do cronômetro)
 
@@ -354,7 +414,11 @@ Registre no checkpoint o horário de início e fim da pausa.
 6. Aba **Environment**: `VERSAO_IMAGEM=<tag-nova>` (e variáveis novas da versão); aba **General**:
    cole o `compose.publicacao.yaml` do commit novo se ele mudou → **Save** → **Deploy**. Aguarde
    `/health/ready` 200 e confira nos **Logs** da `api` a linha `AplicacaoIniciada` com a tag nova.
-   **Fim da pausa** (registrar).
+   **Fim da pausa** (registrar). Na **v2**, as variáveis novas são `LOGIN_AGENDADOR`,
+   `SENHA_AGENDADOR`, `AvisoFalha__TokenBotTelegram` e `AvisoFalha__IdChatTelegram` (§4); o
+   Compose novo é obrigatório (serviço `agendador`).
+7. Na **v2**, depois da pausa: Schedule Job da limpeza semanal e **Run** de conferência
+   ([§9, limpeza semanal](#limpeza-semanal-de-sessões-a-partir-da-v2)).
 
 ### Recuperação (a): a migration falhou (passo 5)
 

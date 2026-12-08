@@ -542,7 +542,9 @@ de formato válido existente na conta, inclusive inerte. Demais regras da §5 in
 
 **Revisão 2026-12-01** (plano L4; research [D40–D51](../research.md#revisão-l4--2026-12-01);
 [data-model §10](../data-model.md#10-l4--publicação-recuperação-e-primeira-migration-incremental)).
-**Alvo L4**, ainda não implementado. Nenhuma rota HTTP nova: `openapi.json` continua 2.3.0
+**Implementado**: v1 na Phase 31 (§10.1–§10.3, §10.5 sem o agendador) e v2 na Phase 33
+(§10.4, `bps-preparar-agendador.sh` e serviço `agendador`, 2026-12-08); a execução no Dokploy
+(§10.6) está nos roteiros de [docs/operacao](../../../docs/operacao/publicacao.md). Nenhuma rota HTTP nova: `openapi.json` continua 2.3.0
 (cabeçalhos de resposta não fazem parte do documento).
 
 ### 10.1 Cabeçalhos HTTP acrescentados
@@ -596,8 +598,13 @@ aparece com `efetiva=false`.
   (`session_user = current_user`, login igual a `OperacaoAcesso:LoginAutorizado`, alvo e
   marcador) inalteradas.
 - `Agendador` só executa `sessao limpar`; qualquer outro comando → `negado`
-  (`AUTORIZACAO_NEGADA`), registrado com `PapelExecutor = Agendador` quando o alvo foi
-  validado. Os privilégios do grupo (data-model §10.4) também impedem no banco.
+  (`AUTORIZACAO_NEGADA`) **sem registro no histórico** (o CHECK
+  `ck_operacoes_acesso_papel_executor` só admite `Agendador` em `LimparSessoes`; decisão do
+  mantenedor de 2026-12-08), antes de qualquer outra regra do comando. Os privilégios do grupo
+  (data-model §10.4) também impedem no banco.
+- A identidade e o grupo são verificados **antes** da leitura do marcador: um login sem nenhum
+  dos dois grupos recebe `AUTORIZACAO_NEGADA` (não `ALVO_DIVERGENTE`); falha de conexão ou de
+  autenticação continua `ALVO_DIVERGENTE`.
 - O registro de `sessao limpar` grava `PapelExecutor` e `LoginOperador` (o login do
   agendador); a saída JSON ganha `papelExecutor`.
 - **Aviso de falha** (D51): com o papel `Agendador` e resultado diferente de `sucesso` —

@@ -47,6 +47,7 @@ public sealed class RegistroOperacoesAcesso(AcessoTenantDbContext contexto) : IR
             IdAmbiente = dados.IdAmbiente,
             IdUsuarioAlvo = dados.IdUsuarioAlvo,
             LoginOperador = dados.LoginOperador,
+            PapelExecutor = dados.PapelExecutor,
             TipoOperacao = dados.TipoOperacao,
             CodigoPermissao = dados.CodigoPermissao,
             RegistradaEm = dados.RegistradaEm,
