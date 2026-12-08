@@ -23,7 +23,8 @@ revalidação — D38); **2026-11-26** (ADRs 0006/0007 aceitas, G37: TanStack Qu
 desenho dos módulos de frontend para o primeiro módulo de negócio — D39).
 **L4 (2026-12-01)**: L3 entregue na `main` (PR #9, `6776afb`). O plano da L4 — publicação e
 recuperação (US7) — está na seção [Plano L4](#plano-l4--publicação-e-recuperação-us7) ao fim
-deste arquivo; as seções acima ficam como registro da L2.1 e da L3.
+deste arquivo; as seções acima ficam como registro da L2.1 e da L3. **L4 concluída na
+homologação em 2026-12-08** (Phases 30–35; status na seção do Plano L4).
 **Plano anterior**: o plano L2 (revisão 2026-11-08) permanece no histórico Git
 (`c33acbe`). Decisões vigentes em [research.md](research.md) D14–D20, D21 (revisada por
 D31), [data-model.md](data-model.md), [operations.md](contracts/operations.md) e ADRs 0002/0003.
@@ -552,7 +553,13 @@ banco já publicado, e (2) backup de PostgreSQL **dentro de Compose** no Dokploy
 [data-model §10](data-model.md#10-l4--publicação-recuperação-e-primeira-migration-incremental),
 [operations §10](contracts/operations.md#10-l4--publicação-recuperação-e-agendador),
 [quickstart §13–§18](quickstart.md#l4--publicação-e-recuperação-roteiro-de-validação)); tarefas
-T227–T268, Phases 30–35 de [tasks.md](tasks.md). Nada implementado.
+T227–T268, Phases 30–35 de [tasks.md](tasks.md). **L4 concluída na homologação** (2026-12-08):
+v1 `sha-50430717bff0` (Phase 31, PR #13) publicada em A e B com cópias e ensaios de restauração
+(Phase 32, PR #14); v2 `sha-ac449938286a` com a migration incremental e o agendador (Phase 33,
+PR #15); A e B atualizados para a v2 com os dois caminhos de recuperação e a limpeza semanal
+agendada (Phase 34, PR #16); aceite SC-007 e SC-008 registrado no checkpoint da Phase 35. Antes
+da produção de um produto derivado, a execução do SC-007 deve ser repetida por operador que não
+escreveu os guias, sem assistência.
 
 ## Summary (L4)
 

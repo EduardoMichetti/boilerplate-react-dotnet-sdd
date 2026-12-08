@@ -785,9 +785,62 @@ Propostas pelo plano; **gate S0** (T228) — o mantenedor aceita ou ajusta antes
 
 **Purpose**: SC-008 para publicação e recuperação e o registro final do aceite SC-007 com a regressão. Branch `docs/l4-aceite`.
 
-- [ ] T268 [US7] Atualizar `README.md` (seções de publicação e recuperação apontando para `docs/operacao/` e a ADR 0008; status da L4), `specs/001-fullstack-foundation/architecture.md` (visão de publicação: Compose por empresa, rede isolada, Traefik, R2, GHCR, agendador), `.github/pull_request_template.md` (impacto em publicação: migration incremental, scripts privilegiados, privilégios reaplicados) e o status da L4 em `plan.md`; conferir SC-008 (cada tópico de publicação e recuperação de FR-024 localizável); registrar o aceite **SC-007** no checkpoint abaixo: tempo total e por etapa, revisões publicadas (v1 e v2), pontos de assistência, dúvidas e trechos dos guias corrigidos; regressão SC-001–SC-006 e SC-009 pelos CIs das Phases 31 e 33; nota de que, antes da produção de um produto derivado, a execução deve ser repetida por operador que não escreveu os guias, sem assistência
+- [x] T268 [US7] Atualizar `README.md` (seções de publicação e recuperação apontando para `docs/operacao/` e a ADR 0008; status da L4), `specs/001-fullstack-foundation/architecture.md` (visão de publicação: Compose por empresa, rede isolada, Traefik, R2, GHCR, agendador), `.github/pull_request_template.md` (impacto em publicação: migration incremental, scripts privilegiados, privilégios reaplicados) e o status da L4 em `plan.md`; conferir SC-008 (cada tópico de publicação e recuperação de FR-024 localizável); registrar o aceite **SC-007** no checkpoint abaixo: tempo total e por etapa, revisões publicadas (v1 e v2), pontos de assistência, dúvidas e trechos dos guias corrigidos; regressão SC-001–SC-006 e SC-009 pelos CIs das Phases 31 e 33; nota de que, antes da produção de um produto derivado, a execução deve ser repetida por operador que não escreveu os guias, sem assistência
 
 **Checkpoint (Polish L4)**: SC-007 aceito para a L4; SC-008 cobre publicação e recuperação; regressão verde.
+
+**Registro do checkpoint Polish L4 (2026-12-08; branch `docs/l4-aceite`; sem segredos, domínio nem IP)**. Fase só de documentação: nenhum arquivo de `backend/`, `frontend/` ou `infra/` alterado, por isso nenhum workflow roda no PR e não há imagem nova (a homologação segue em `sha-ac449938286a`).
+
+*Aceite SC-007 (homologação, execução pelo mantenedor com assistência — clarificação de 2026-12-01)*
+
+| Item | Resultado |
+|---|---|
+| Revisões publicadas | **v1 `sha-50430717bff0`** (Phase 31, merge `5043071`): A e B publicadas em 2026-12-06. **v2 `sha-ac449938286a`** (Phase 33, merge `ac44993`): A e B atualizadas em 2026-12-08. As oito imagens vieram de `publicacao-imagens.yml` (#1 e #3) sobre commits da `main` com os dois CIs verdes; pacotes GHCR Private |
+| Publicação (§15) | A e B no ar com HTTPS (`308` de HTTP, Let's Encrypt), HSTS `max-age=31536000`, `X-Robots-Tag`, saúde, interface com a conta sintética, limite de login por cliente, reinício de `api` e `postgres` sem perda (T249) |
+| Restauração de cada empresa (§16) | A (T251) e B (T252): alvo errado recusado (`ALVO_DIVERGENTE`, destino intacto); cópia promovida no banco de preparo; contas anteriores ao ponto presentes e a posterior ausente (**ponto de recuperação preservado**); a outra empresa `SEM_DIFERENCA` na impressão de antes e depois (**sem alterar a outra empresa**); cookie anterior → 401, `sessao revogar-todas` (2 revogadas em cada) e `acesso revisar` antes da reativação (**sessões anteriores inválidas até nova autenticação**); em B, `SESSOES_NAO_REVOGADAS` exercitado. Uma terceira restauração real, a recuperação (b) de A na atualização (T265), voltou ao ponto da cópia `pre-atualizacao` com perda zero |
+| Atualização (§17, FR-015/FR-032) | B (a) e A (b) exercitados; A e B na v2 com as duas migrations, dados e privilégios conferidos por `diff`; Schedule semanal da limpeza com `PapelExecutor=Agendador` e três avisos de falha recebidos sem segredo (T264–T266) |
+| Tempo por etapa | Preparação do ambiente (T248, 2026-12-06): não cronometrada. Publicação de A e de B (T249): não cronometradas (lacuna aceita pelo mantenedor na P2). Ensaio de A: sem cronômetro, ordem de 1 h 30–2 h com diagnósticos; cópia → promoção ≈ 20 min. Ensaio de B: **≈ 49 min** do Compose do ensaio à empresa pronta; cópia → promoção **≈ 8 min 36 s**. Pausas da atualização: B (a) **3 min 31 s**; B **6 min 06 s**; A (b) **17 min 47 s** (com restauração e liberação); A **2 min 46 s**. Todas as restaurações abaixo do RTO de 4 h |
+| Tempo total | **Não cronometrado de ponta a ponta.** A execução ocorreu em sessões de 2026-12-06 a 2026-12-08 (merge da v1 em 2026-12-06 11:40 −03 → registro da P4 em 2026-12-08 17:28 −03), intercalada com o desenvolvimento da v2. SC-007 **aceito pelo mantenedor em 2026-12-08** com as medições parciais acima |
+| Pontos de assistência | Toda a execução foi conduzida pelo mantenedor bloco a bloco, com o assistente indicando o próximo comando e lendo as saídas. Assistência decisiva em: rede de A sem Isolated Deployments (caminho manual); 500 do antiforgery com `REDE_PROXY_CIDR` vazio em B; `appName` com sufixo e certificado movido; `REGISTRO_IMAGENS` com o dono errado; Dokploy só restaurando arquivo da pasta do próprio serviço; imagens dos profiles fora do cache (P2 e P4); `agendador` órfão na volta à v1; `LOGIN_AGENDADOR` com `;`; senha do agendador colada errada no prompt do passo privilegiado |
+| Dúvidas | Onde rodar cada bloco (PC × VPS); valores com aspas no `.env` do Dokploy; formulários do Registry, da Destination e do Schedule; por que o `revisar` não negou em A (sessão já expirada); se o banco restaurado mantém os privilégios do agendador (não: repetir o passo privilegiado); qual linha do log prova a versão |
+| Trechos dos guias corrigidos | P2 (T253): `recuperacao.md` início, §2.1, §2.2, §3, §4, §5, §6 reescrito, §7; `preparacao-ambiente.md` §6.3, §6.4, §8, §9; `publicacao.md` §1, §3, §5–§10 e atualização; quickstart §15–§16 (achados 1–35 do registro P2). P4 (T267): `publicacao.md` passos 0, 1, 2, 6, 8, recuperação (b) e §9. Polish: quickstart §17 (falha provocada do agendador por execução manual com `-e`, como feito em T266) |
+| Repetição antes da produção | **Antes da produção de um produto derivado**, a publicação, as duas restaurações e a atualização devem ser repetidas por um operador que **não escreveu os guias**, **sem assistência**, registrando tempo, dúvidas e trechos corrigidos (spec SC-007; quickstart §18) |
+
+*SC-008 — cada tópico de FR-024 localizável*
+
+| Tópico | Onde |
+|---|---|
+| Arquitetura | README “Arquitetura”; [architecture.md](architecture.md) (L1–L4, diagrama de publicação); ADR 0001 |
+| Instalação | README “Pré-requisitos”; quickstart “Caminho SC-001” |
+| Execução local | README “Execução local com Docker Compose”; quickstart §2–§4 |
+| Configuração | README tabela de variáveis; `infra/.env.example`; `infra/dokploy/.env.publicacao.example`; data-model §6 e §10.1; operations §1 |
+| Identidades | README “Identidades do PostgreSQL” (com o agendador); operations §3 e §10.4; data-model §10.4 |
+| Permissões | README “Contas e permissões”; operations §5; catálogo efetivo em operations §9 |
+| Empresas | ADR 0001; README instalações A e B; `publicacao.md` (uma empresa por Compose) |
+| Testes | README “Build e testes” e “E2E”; quickstart (matriz de aceite) |
+| Contratos | `contracts/openapi.json`, `operations.md`, `ui.md` (tabela do README) |
+| Extensão modular | README “Módulos”; ADR 0005 e 0007; operations §9 |
+| Publicação | README “Publicação e recuperação (L4)”; `docs/operacao/preparacao-ambiente.md` e `publicacao.md`; ADR 0008 |
+| Recuperação | `docs/operacao/recuperacao.md` (cópias, restauração, liberação, ensaio, reconstrução); `publicacao.md` recuperações (a) e (b); `ensaios-restauracao.md` |
+| Decisões | `docs/adr/0001`–`0008`; research D01–D51 |
+| Evidências dos controles de liberação | Template de PR (seção nova “Impacto em publicação”); registros de checkpoint das Phases 31–35 (CIs, imagens, ensaios, atualização); `ensaios-restauracao.md` |
+
+*Regressão SC-001–SC-006 e SC-009*
+
+| Item | Resultado |
+|---|---|
+| Phase 31 (PR #13) | Backend CI e Frontend CI verdes (segunda rodada, depois da correção do lockfile); E2E **9 min 47 s** (SC-001, limite 45 min); local 782/782 |
+| Phase 33 (PR #15) | Backend CI e Frontend CI verdes; sobre o merge, E2E **21 min 22 s**, Vitest 85/85; local 824/824 (Unit 429, Integration 267, Contract 128), inclusive SC-002–SC-005 e SC-009 no IntegrationTests e SC-004 pela `verificar-sc004.sh` |
+| SC-006 | Gates bloqueantes ativos nos dois CIs (build, tipos, formatação, testes, Gitleaks, auditorias); primeira rodada do PR #13 rejeitada pela auditoria do npm e corrigida |
+
+*Esta fase*
+
+| Item | Resultado |
+|---|---|
+| Docs (T268) | README: ADR 0008 e `docs/operacao/` na tabela de referências; status L3 e L4 **Concluído**; grupo do agendador na tabela de identidades; `LOGIN_AGENDADOR`/`SENHA_AGENDADOR`; `sessao limpar` agendado e comandos de liberação; proxies, HSTS e `X-Robots-Tag` publicados; seção “Publicação e recuperação (L4)” (guias por tópico e resumo do desenho); CI com as verificações da L4, gatilhos atuais e `publicacao-imagens.yml`. `architecture.md`: seção L4 com diagrama (Compose por empresa, rede isolada, Traefik, R2, GHCR, agendador, Telegram) e evolução atualizada. Template de PR: seção “Impacto em publicação” (migration incremental, passo privilegiado, privilégios reaplicados, Compose e variáveis, recuperação, guias). `plan.md`: status da L4. quickstart §17 ajustado |
+| Verificação | Links relativos dos arquivos alterados existem; âncoras novas conferidas contra os títulos; sem domínio real, IP, e-mail, token ou id de chat |
+| Ruído `libgssapi_krb5` (passado das P2/P4) | **Mantido como ruído documentado** (quickstart “Caminho SC-001” e `publicacao.md` §7): não bloqueia, e desligá-lo (negociação GSS do driver na string de conexão ou biblioteca na imagem) exige mudança de código/Compose, imagem nova e nova atualização das empresas, fora desta fase documental. Candidato para o primeiro incremento de código seguinte (decisão do mantenedor, 2026-12-08) |
+| Passa adiante | Primeira execução real da `sonda-r2.sh`; actions fixadas declarando Node.js 20; falha intermitente não identificada do IntegrationTests (P3); `infra/.env.local`/`.env.b.local` do mantenedor sem as variáveis do agendador; causa não confirmada do 500 do antiforgery com `REDE_PROXY_CIDR` vazio; monitoramento externo do agendador (“dead man's switch”, D51) e ambiente de produção, ambos do produto derivado; exclusão de A e B de homologação antes de qualquer produção (decisão da P2) |
 
 ---
 
