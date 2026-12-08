@@ -299,10 +299,12 @@ credencial de operador humano chega a esse container.
    ```
 
    Esperado: `agendador` em execução; `<BANCO_APP>_agendador` e `<LOGIN_AGENDADOR>`.
-2. Dokploy → Compose da empresa → **Schedules** → **Add Schedule**:
-   - tipo **Compose**, serviço **`agendador`**;
-   - nome `limpeza-sessoes`, cron `0 7 * * 1` (segunda-feira, 07:00 UTC);
-   - comando:
+2. Dokploy → Compose da empresa → **Schedules** → **Add Schedule** (formulário “Create Schedule”):
+   - **Service Name** `agendador`; **Task Name** `limpeza-sessoes`; **Description**
+     `Limpeza semanal de sessões expiradas (segunda 07:00 UTC)`;
+   - **Schedule** `Custom` com `0 7 * * 1` (segunda-feira, 07:00 UTC); **Timezone** `UTC`
+     (padrão); **Shell Type** `Bash`; **Enabled** ligado;
+   - **Command**:
 
      ```bash
      dotnet /app/Platform.Operations.dll sessao limpar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente"
@@ -310,12 +312,36 @@ credencial de operador humano chega a esse container.
 
      As variáveis `$IdTenant` e `$IdAmbiente` são do próprio container (vêm da aba Environment);
      não digite os valores.
-3. **Run** manual uma vez. No log da execução, esperado: JSON com `"resultado":"sucesso"`,
-   `"papelExecutor":"Agendador"` e `"loginOperador":"<LOGIN_AGENDADOR>"`. Sem as variáveis do aviso,
-   aparece antes `[AVISO_FALHA_NAO_CONFIGURADO]`: preencha-as (§4) e faça Deploy.
-4. O login do agendador não serve para mais nada: no mesmo container,
-   `dotnet /app/Platform.Operations.dll acesso revisar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente"`
-   responde `negado` / `AUTORIZACAO_NEGADA`, sem registro no histórico.
+3. **Run** manual uma vez (▶; o log fica em **View** na lista de execuções). Esperado: JSON com
+   `"resultado":"sucesso"`, `"papelExecutor":"Agendador"` e `"loginOperador":"<LOGIN_AGENDADOR>"`.
+   Sem as variáveis do aviso, aparece antes `[AVISO_FALHA_NAO_CONFIGURADO]`: preencha-as (§4) e
+   faça Deploy. Falhas vistas na homologação (cada uma também gera o aviso):
+
+   | Saída | Causa | O que fazer |
+   |---|---|---|
+   | `AUTORIZACAO_NEGADA` “O usuário conectado … não coincide com o login autorizado” | caractere a mais no valor de `LOGIN_AGENDADOR` (um `;` digitado: a conexão passa, porque o Npgsql ignora `;;`, mas a comparação exata recusa) | conferir com `grep -n '^LOGIN_AGENDADOR=' .env \| cat -A`; corrigir na aba Environment → **Save** → **Deploy** |
+   | `ALVO_DIVERGENTE` `28P01: password authentication failed` | a senha gravada pelo passo privilegiado difere da `SENHA_AGENDADOR` do Environment (colagem errada no prompt) | conferido que o Environment tem a senha do registro, reenviá-la ao script pelo `.env`, sem colagem e sem Deploy (bloco abaixo) |
+
+   ```bash
+   cd /etc/dokploy/compose/<appName>/code
+   awk '/^SENHA_AGENDADOR=/{v=substr($0,index($0,"=")+1); gsub(/^"|"$/,"",v); printf "%s\n", v}' .env \
+     | docker exec -i <appName>-postgres-1 bps-preparar-agendador.sh <LOGIN_AGENDADOR>
+   ```
+4. O login do agendador não serve para mais nada (`conta criar` pede a senha da conta nova: o
+   `</dev/null` evita a espera, porque a negação vem antes):
+
+   ```bash
+   cd /etc/dokploy/compose/<appName>/code
+   dc() { docker compose -p <appName> --env-file .env "$@"; }
+   dc exec -T agendador sh -c 'dotnet /app/Platform.Operations.dll acesso revisar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente"'
+   dc exec -T agendador sh -c 'dotnet /app/Platform.Operations.dll conta criar --id-tenant "$IdTenant" --id-ambiente "$IdAmbiente" --email teste-agendador@exemplo.invalid --nome-exibicao Teste </dev/null'
+   dc exec -T postgres psql -U postgres -d <BANCO_APP> -XtA -c "
+     SELECT \"RegistradaEm\" || '|' || \"TipoOperacao\" || '|' || \"Resultado\" || '|' || \"PapelExecutor\"
+       FROM access.operacoes_acesso ORDER BY \"RegistradaEm\" DESC LIMIT 3"
+   ```
+
+   Esperado: os dois comandos `negado` / `AUTORIZACAO_NEGADA` (“O papel 'Agendador' … não executa
+   a operação …”), saída 1; no histórico, a limpeza do passo 3 no topo e nenhum registro das negações.
 
 Uma falha da limpeza agendada (conexão, senha errada, retenção inválida, erro no banco) envia ao
 Telegram `Falha na limpeza agendada de sessões — tenant <IdTenant>, código <CODIGO>, operação
@@ -359,20 +385,41 @@ Registre no checkpoint o horário de início e fim da pausa.
 
 **Sem parar nada**
 
+0. **Retrato de antes** (dados e privilégios), para a conferência do passo 8. Sem segredo na
+   saída; os arquivos ficam em `/root` na VPS:
+
+   ```bash
+   cd /etc/dokploy/compose/<appName>/code
+   docker compose -p <appName> --env-file .env exec -T postgres bps-impressao-banco.sh \
+     > /root/<appName>-dados-antes.txt
+   docker compose -p <appName> --env-file .env exec -T postgres psql -U postgres -d <BANCO_APP> -XtA -c "
+     SELECT grantee || '|' || table_schema || '.' || table_name || '|' || string_agg(privilege_type, ',' ORDER BY privilege_type)
+       FROM information_schema.role_table_grants
+      WHERE grantee IN ('<BANCO_APP>_runtime', '<BANCO_APP>_operador')
+      GROUP BY grantee, table_schema, table_name ORDER BY 1" > /root/<appName>-privilegios-antes.txt
+   wc -l /root/<appName>-*-antes.txt
+   ```
+
 1. Confira a cópia `diaria` mais recente da empresa no bucket (`<appName>_postgres/diaria/`) e
-   **baixe as quatro imagens da tag nova** antes da pausa, com o login temporário:
+   garanta no host **as quatro imagens da tag nova e as quatro da tag em uso** antes da pausa, com
+   o login temporário:
 
    ```bash
    cd /etc/dokploy/compose/<appName>/code
    docker login ghcr.io -u <usuario-github>
    VERSAO_IMAGEM=<tag-nova> docker compose -p <appName> --env-file .env \
      --profile migrations --profile operations pull
+   docker compose -p <appName> --env-file .env --profile migrations --profile operations pull
    docker logout ghcr.io
+   docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '<tag-nova>|<tag-em-uso>' | sort
    ```
 
-   O `VERSAO_IMAGEM=` da linha de comando prevalece sobre o `.env`, que continua com a tag em
-   uso. Com as imagens no host, a pausa fica menor e a migration do passo 5 não falha com
-   `unauthorized`. (**A confirmar** na primeira atualização real, v2/Phase 33.)
+   Esperado: oito imagens (`bps-api`, `bps-migrations`, `bps-operations`, `bps-postgres` em cada
+   tag). O `VERSAO_IMAGEM=` da linha de comando prevalece sobre o `.env`, que continua com a tag
+   em uso. Com as imagens no host, a pausa fica menor e a migration do passo 5 não falha com
+   `unauthorized`. As imagens da tag em uso são as da recuperação (b): `bps-migrations` e
+   `bps-operations` não ficam presas a container e **somem do host** numa limpeza de imagens
+   (na Phase 34, as da v1 já não estavam lá quando a recuperação (b) precisou delas).
 2. Se a versão nova exigir o passo privilegiado, execute-o agora, ainda sem pausa. Na **v2**
    (agendador, D43): gere `LOGIN_AGENDADOR` e `SENHA_AGENDADOR` (§2; guarde-os no registro) e
    crie grupo e login no container `postgres` da empresa, como superusuário:
@@ -383,12 +430,22 @@ Registre no checkpoint o horário de início e fim da pausa.
    # a senha é pedida sem eco; nunca vai para argumento nem para o histórico do shell
    ```
 
-   Esperado: `OK <BANCO_APP>_agendador e login <LOGIN_AGENDADOR> prontos (…)`, sem senha. O script é
-   idempotente (rodar de novo só troca a senha) e recusa `LOGIN_PROIBIDO` para role técnica, login
+   Rode este comando **sozinho**, nunca colado junto com outros: as linhas coladas depois dele
+   viram a resposta do prompt de senha. Esperado: `OK <BANCO_APP>_agendador e login
+   <LOGIN_AGENDADOR> prontos (…)`, sem senha. Confira o grupo e o `CONNECT`:
+
+   ```bash
+   docker compose -p <appName> --env-file .env exec -T postgres psql -U postgres -XtA -c \
+     "SELECT 'connect_agendador=' || has_database_privilege('<BANCO_APP>_agendador', '<BANCO_APP>', 'CONNECT')"
+   ```
+
+   Esperado: `connect_agendador=true`. O script é idempotente (rodar de novo troca a senha pela
+   que for digitada: use sempre a do registro) e recusa `LOGIN_PROIBIDO` para role técnica, login
    do operador ou membro do grupo do operador. As roles são do cluster: a cópia
-   `pre-atualizacao` do passo 4 não as contém, e elas sobrevivem a uma restauração. Sem esse
-   passo, a migration do passo 5 falha (“Role … ausente: crie o grupo do agendador pelo passo
-   privilegiado …”) e vale a recuperação (a).
+   `pre-atualizacao` do passo 4 não as contém, e elas sobrevivem a uma restauração; o `CONNECT`
+   e o `USAGE`, não, porque a promoção cria um banco novo. Depois de uma recuperação (b), repita
+   este passo antes de tentar de novo. Sem esse passo, a migration do passo 5 falha (“Role …
+   ausente: crie o grupo do agendador pelo passo privilegiado …”) e vale a recuperação (a).
 
 **Pausa** (início do cronômetro)
 
@@ -413,12 +470,32 @@ Registre no checkpoint o horário de início e fim da pausa.
 
 6. Aba **Environment**: `VERSAO_IMAGEM=<tag-nova>` (e variáveis novas da versão); aba **General**:
    cole o `compose.publicacao.yaml` do commit novo se ele mudou → **Save** → **Deploy**. Aguarde
-   `/health/ready` 200 e confira nos **Logs** da `api` a linha `AplicacaoIniciada` com a tag nova.
+   `/health/ready` 200 e confira a versão:
+
+   ```bash
+   docker logs <appName>-api-1 2>&1 | grep -i 'VersaoImagem' | tail -1
+   ```
+
+   Esperado: `Aplicação iniciada. VersaoImagem: <tag-nova>; Ambiente: Production`.
    **Fim da pausa** (registrar). Na **v2**, as variáveis novas são `LOGIN_AGENDADOR`,
    `SENHA_AGENDADOR`, `AvisoFalha__TokenBotTelegram` e `AvisoFalha__IdChatTelegram` (§4); o
-   Compose novo é obrigatório (serviço `agendador`).
+   Compose novo é obrigatório (serviço `agendador`). Digite as variáveis sem nada depois do valor
+   e confira com `grep -nE '^(LOGIN_AGENDADOR|VERSAO_IMAGEM|EstadoTenant)=' .env | cat -A` (um `;`
+   ou espaço aparece antes do `$` final). Mudar `LOGIN_AGENDADOR`/`SENHA_AGENDADOR` depois
+   recria também o `postgres` no Deploy (alguns segundos fora do ar).
 7. Na **v2**, depois da pausa: Schedule Job da limpeza semanal e **Run** de conferência
    ([§9, limpeza semanal](#limpeza-semanal-de-sessões-a-partir-da-v2)).
+8. **Conferência**: repita os dois comandos do passo 0 gravando em `…-depois.txt` e compare:
+
+   ```bash
+   diff /root/<appName>-dados-antes.txt /root/<appName>-dados-depois.txt
+   diff /root/<appName>-privilegios-antes.txt /root/<appName>-privilegios-depois.txt
+   ```
+
+   Esperado: privilégios sem diferença; nos dados, só a linha de
+   `foundation.__EFMigrationsHistory` (uma migration a mais) e, se o **Run** do passo 7 já
+   rodou, `access.operacoes_acesso` com um registro a mais. Qualquer outra diferença: pare e
+   registre antes de seguir.
 
 ### Recuperação (a): a migration falhou (passo 5)
 
@@ -439,11 +516,26 @@ A transação do EF desfaz tudo; o banco continua na versão anterior.
 Sem migration reversa: volta-se a imagem anterior e restaura-se a cópia pré-atualização,
 aceitando perder o que foi gravado depois dela.
 
-1. Aba **Environment**: `VERSAO_IMAGEM=<tag-anterior>` e `EstadoTenant=Inativo`; aba **General**:
-   Compose do commit anterior, se mudou → **Save** → **Deploy**; em seguida pare a API
-   (`docker compose … stop api`).
+1. Aba **Environment**: `VERSAO_IMAGEM=<tag-anterior>`, `EstadoTenant=Inativo` e a variável que
+   causou a falha desfeita; as variáveis novas podem ficar (o Compose anterior as ignora). Aba
+   **General**: Compose do commit anterior, se mudou → **Save** → **Deploy**; em seguida pare a API
+   e remova o container de serviço que só existe na versão nova (o Deploy não o remove; na volta
+   da v2 para a v1, o `agendador`):
+
+   ```bash
+   cd /etc/dokploy/compose/<appName>/code
+   docker compose -p <appName> --env-file .env stop api
+   docker rm -f <appName>-agendador-1
+   docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}' | grep <appName>
+   ```
+
+   Esperado: só `api` (parada) e `postgres` (healthy), ambos com a `<tag-anterior>`.
 2. Restaure **substituindo** o banco da empresa pela cópia `pre-atualizacao`, seguindo
    [recuperacao.md §4](recuperacao.md#4-restaurar-uma-empresa) com `--substituir`.
 3. Liberação: [recuperacao.md §5](recuperacao.md#5-liberação-depois-da-restauração) (inativa →
    `sessao revogar-todas` → `acesso revisar` → reativar).
-4. Registre a perda (intervalo entre a cópia e a falha) e a causa no checkpoint.
+4. Registre a perda (intervalo entre a cópia e a falha) e a causa no checkpoint. Com a cópia
+   feita depois do passo 3 (API parada), a perda é zero.
+5. Apague o banco anterior (`<BANCO_APP>_anterior_<UTC>`, recuperacao.md §4 passo 7) e, antes de
+   tentar a atualização de novo, refaça o passo 0 (o retrato antigo já não vale) e o passo
+   privilegiado (passo 2).
