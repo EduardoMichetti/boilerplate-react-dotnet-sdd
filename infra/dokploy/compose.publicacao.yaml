@@ -7,10 +7,10 @@
 # Variáveis: aba Environment do serviço (o Dokploy grava o .env do diretório do Compose); nomes em
 # infra/dokploy/.env.publicacao.example. Cada serviço recebe somente a própria credencial (G4/G16).
 #
-# Certificado de proteção de dados (D40, FR-031): dois File Mounts do Dokploy (Advanced → Mounts) com os
-# caminhos protecao-dados.pfx e protecao-dados.senha, que o Dokploy grava em ../files/. Eles chegam à API
-# como `secrets:` em /run/secrets/, sem bind mount de diretório. O certificado é próprio da empresa e
-# NÃO entra na cópia do banco nem no repositório.
+# Certificado de proteção de dados (D40, FR-031): protecao-dados.pfx e protecao-dados.senha, gerados por
+# SSH em ../files/ (a pasta files do Compose; o .pfx é binário e o editor de File Mount do Dokploy é de
+# texto; publicacao.md §5). Eles chegam à API como `secrets:` em /run/secrets/, sem bind mount de
+# diretório. O certificado é próprio da empresa e NÃO entra na cópia do banco nem no repositório.
 #
 # Comandos pontuais (SSH, no diretório do Compose; docs/operacao/publicacao.md):
 #   VERSAO_IMAGEM=<tag> docker compose -p <appName> --env-file .env --profile migrations run --rm migrations \

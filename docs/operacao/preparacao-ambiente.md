@@ -11,7 +11,11 @@ imagens e o registro privado dos segredos fora da VPS
 > assistente ou para print compartilhado. Tudo o que for segredo vai direto para o registro
 > privado (passo 1). Ao relatar o andamento, cite só nomes (bucket, domínio, versão).
 
-## Estado atual (atualizado em 2026-12-03)
+**Onde rodar cada bloco**: `powershell` roda no PC (Windows); `bash` roda no terminal **da VPS**,
+depois do `ssh root@<IP-da-VPS>`, com o prompt `root@…`. O PC não tem `docker` da VPS nem os
+arquivos dela, e a VPS não tem `pwsh`.
+
+## Estado atual (atualizado em 2026-12-07)
 
 Ambiente de referência: **Dokploy** v0.31.7 sobre **Ubuntu 26.04 LTS**. O domínio e o IP da VPS
 não ficam no repositório: estão no registro privado (`bps-infra`) e aparecem neste guia como
@@ -24,7 +28,7 @@ não ficam no repositório: estão no registro privado (`bps-infra`) e aparecem 
 | 3 | VPS com Dokploy (instalado via SSH, senha root redefinida no hPanel) | ✅ feito |
 | 4 | Domínio comprado na Hostinger; DNS `painel` e `*.hml` como A | ✅ feito |
 | 5 | Painel em HTTPS (Let's Encrypt), 2FA no Dokploy, firewall da Hostinger (22, 80, 443) | ✅ feito |
-| 6 | Cloudflare R2: buckets `bps-hml-a-copias` e `bps-hml-b-copias`, tokens por bucket, regras de expiração (`diaria`, `semanal`, `pre-atualizacao`) em ambos | ✅ feito |
+| 6 | Cloudflare R2: buckets `bps-hml-a-copias` e `bps-hml-b-copias`, tokens por bucket (sonda aprovada na T248), regras de expiração em ambos (refeitas na T250 com o prefixo `<appName>_postgres/…`) | ✅ feito |
 | 7 | Bot do Telegram e notificação de teste | ✅ feito |
 | 8 | Token GitHub `read:packages` | ✅ feito |
 | 9 | Conferência final | ✅ feito (2026-12-03) |
@@ -245,26 +249,70 @@ Para cada bucket, clique em **Create Account API token** e preencha:
 
 Ao criar, copie o **Access Key ID** e o **Secret Access Key** para a pasta da empresa
 (`bps-hml-a` ou `bps-hml-b`). O segredo aparece **uma única vez**. Se perder, apague o token e crie
-outro com as mesmas regras.
+outro com as mesmas regras. A tela mostra três valores; guarde os dois certos:
+
+| Valor na tela | Tamanho | Uso |
+|---|---|---|
+| **Access Key ID** | 32 caracteres | Destination do Dokploy e sonda |
+| **Secret Access Key** | 64 caracteres | Destination do Dokploy e sonda |
+| Token value | outro tamanho | **não** é usado |
 
 O token "Account" é o recomendado pela própria Cloudflare para sistemas de produção, porque
 continua ativo mesmo se você sair da organização.
 
+#### Sonda do token (uma vez por token)
+
+O botão **Test** da Destination do Dokploy só **lista** o bucket. A sonda
+[`infra/scripts/sonda-r2.sh`](../../infra/scripts/sonda-r2.sh) prova o resto, com o próprio
+token: ele **grava, lista e apaga** no bucket da empresa (a retenção do Dokploy apaga cópias
+antigas) e é **negado (403)** no bucket da outra empresa. Rode ao criar o token de cada empresa
+e a cada token novo (renovação, troca, reconstrução).
+
+1. No PC, na pasta do repositório, copie o script para a VPS:
+
+   ```powershell
+   scp infra/scripts/sonda-r2.sh root@<IP-da-VPS>:/root/
+   ```
+
+2. Na VPS, uma execução por token. O script pede o Account ID, a Access Key ID e a Secret Access
+   Key (a Secret não aparece enquanto você cola) e confere os tamanhos antes de chamar o R2:
+
+   ```bash
+   bash /root/sonda-r2.sh bps-hml-a-copias bps-hml-b-copias   # token de A
+   bash /root/sonda-r2.sh bps-hml-b-copias bps-hml-a-copias   # token de B
+   rm /root/sonda-r2.sh
+   ```
+
+   Esperado, em cada execução: `OK GRAVA`, `OK LISTA`, `OK APAGA`, `OK APAGADO`,
+   `OK NEGADO em <outro bucket> (403)` e, por fim, `SONDA APROVADA`. Qualquer `FALHA` interrompe
+   e diz o motivo. `ISOLAMENTO: … LISTOU` significa que o token alcança os dois buckets: refaça-o
+   com **Apply to specific buckets only**. A sonda usa a imagem `rclone/rclone:1.76.0` e não
+   grava as chaves em disco.
+
 ### 6.4 Regras de expiração (segunda barreira de retenção)
 
-Em cada bucket → **Settings → Object lifecycle rules → Add rule**:
+> **Crie estas regras só depois do Compose da empresa existir no Dokploy.** O Dokploy grava as
+> cópias em `<appName>_postgres/<prefixo>/<timestamp>.sql.gz`, e o `<appName>` (com o sufixo
+> aleatório que aparece depois do Save) só é conhecido depois de criar o serviço Compose
+> ([publicação §3](publicacao.md#3-serviço-compose-raw)). Uma regra com o prefixo `diaria/`
+> sozinho **não casa** com nenhuma cópia e não expira nada (achado da T250). Ordem por empresa:
+> bucket e token (§6.2–§6.3) → Compose → regras.
+
+No bucket da empresa → **Settings → Object lifecycle rules → Add rule**, uma por rotina:
 
 | Nome da regra | Prefixo | Delete uploaded objects after |
 |---|---|---|
-| `diaria` | `diaria/` | 9 Days |
-| `semanal` | `semanal/` | 35 Days |
-| `pre-atualizacao` | `pre-atualizacao/` | 35 Days |
+| `diaria` | `<appName>_postgres/diaria/` | 9 Days |
+| `semanal` | `<appName>_postgres/semanal/` | 35 Days |
+| `pre-atualizacao` | `<appName>_postgres/pre-atualizacao/` | 35 Days |
 
 Deixe marcados só **Delete uploaded objects after**. As opções de abortar uploads incompletos e
 de mover para Infrequent Access ficam desmarcadas.
 
-A conferência de que cada token **lista e apaga** no próprio bucket e é **negado** no outro é
-feita na Phase 32 (T248), pelo botão *Test* da Destination no Dokploy.
+As regras dependem do `appName`: se o Compose da empresa for recriado (por exemplo, na
+[reconstrução](recuperacao.md#7-reconstrução-após-perda-da-vps)), crie as três de novo com o
+prefixo novo e mantenha as antigas até a pasta antiga esvaziar (35 dias); depois, apague-as.
+O Compose de **ensaio** não ganha regras: a pasta dele no bucket é apagada à mão ao fim do ensaio.
 
 ## 7. Aviso no Telegram
 
@@ -292,9 +340,32 @@ container, mesmo privadas (conferir de novo se a cobrança mudar).
    **somente `read:packages`**. Copie o token (🔐 `bps-infra`).
 3. Ative a verificação em duas etapas da conta GitHub, se ainda não estiver ativa.
 
-O cadastro no Dokploy (**Settings → Registry**, `ghcr.io`, seu usuário e esse token) e a conferência
-de que os quatro pacotes ficaram **privados** acontecem depois da Phase 31, quando as imagens
-existirem.
+Depois que o CI publicar as imagens pela primeira vez:
+
+4. **Pacotes privados.** GitHub → seu perfil → aba **Packages**. Na v1, os quatro pacotes (`bps-api`,
+   `bps-migrations`, `bps-operations`, `bps-postgres`) **nasceram públicos**, ao contrário do
+   padrão da documentação do GitHub; a visibilidade do pacote independe da do repositório. Para
+   cada um: selecione o pacote → **Package settings → Danger Zone → Change visibility → Private**.
+   Confira com o filtro
+   **Visibility: Private**, que deve listar os quatro.
+5. **Registro no Dokploy**: **Settings → Registry → Add Registry**:
+
+   | Campo | Valor |
+   |---|---|
+   | Registry Name | `ghcr.io` (é só um rótulo) |
+   | Username | seu usuário do GitHub (o dono das imagens) |
+   | Password | o token `dokploy-leitura-imagens` (`read:packages`) |
+   | Image Prefix | vazio |
+   | **Registry URL** | **`ghcr.io`**, só o hostname, sem `https://` |
+   | Server | vazio (autentica na própria VPS) |
+
+   **Test Registry** deve passar; depois, **Create**. Os campos Registry Name e Registry URL
+   parecem a mesma coisa, mas só o segundo conta: com ele vazio, o Dokploy tenta o Docker Hub e
+   falha com “malformed HTTP Authorization header”. O token clássico só com `read:packages` basta.
+
+O Deploy do Dokploy usa esse registro para baixar `api` e `postgres`. As imagens dos profiles
+(`migrations`, `operations`) são baixadas à parte por SSH, com um login temporário
+([recuperação, início](recuperacao.md)).
 
 ## 9. Conferência final
 
@@ -305,8 +376,9 @@ Marque cada item e me diga só os **nomes** (nunca os valores):
 - [x] Dokploy ≥ v0.31.6 em `https://painel.<seu-dominio>`, com 2FA; porta 3000 fechada.
 - [x] Firewall da Hostinger só com 22, 80 e 443.
 - [x] `painel`, `a.hml`, `b.hml`, `ensaio-a.hml` e `ensaio-b.hml` resolvem para o IP da VPS.
-- [x] Buckets `bps-hml-a-copias` e `bps-hml-b-copias` com acesso público desligado, cada um com as
-      três regras de expiração e um token guardado na pasta da empresa.
+- [x] Buckets `bps-hml-a-copias` e `bps-hml-b-copias` com acesso público desligado, cada um com um
+      token guardado na pasta da empresa e a sonda aprovada (§6.3). As três regras de expiração
+      vêm depois do Compose (§6.4).
 - [x] Bot do Telegram com notificação de teste recebida pelo Dokploy.
 - [x] Token clássico `read:packages` guardado.
 

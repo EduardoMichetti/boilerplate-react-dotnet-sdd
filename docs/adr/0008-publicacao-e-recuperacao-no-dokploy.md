@@ -2,7 +2,8 @@
 
 **Data**: 2026-12-03
 **Status**: aceita (2026-12-04, mantenedor, gate S0 — T228 em
-[tasks.md](../../specs/001-fullstack-foundation/tasks.md)), junto com G41–G45 (aceitas em 2026-12-03).
+[tasks.md](../../specs/001-fullstack-foundation/tasks.md)), junto com G41–G45 (aceitas em 2026-12-03);
+**revisada em 2026-12-07** com o resultado da Phase 32 ([revisão](#revisão-de-2026-12-07-phase-32)).
 **Contexto**: [plano L4](../../specs/001-fullstack-foundation/plan.md),
 [research D40–D51](../../specs/001-fullstack-foundation/research.md#revisão-l4--2026-12-01),
 [data-model §10](../../specs/001-fullstack-foundation/data-model.md#10-l4--publicação-recuperação-e-primeira-migration-incremental),
@@ -284,3 +285,31 @@ Phase 31.
   falso.
 - **Phase 34**: caminho (a) em B e (b) em A, com pausa registrada; jobs semanais; aviso de
   falha da limpeza provocado (§17).
+
+## Revisão de 2026-12-07 (Phase 32)
+
+A primeira publicação (A e B com a v1 `sha-50430717bff0`), as cópias e os dois ensaios de
+restauração confirmaram o desenho: cada empresa foi publicada, copiada e restaurada sozinha, a
+promoção com a identidade errada foi recusada nos dois ensaios e a outra empresa ficou intacta.
+O ensaio de B levou ≈ 49 min (RTO: 4 h). Os itens “verificar” foram conferidos, e as
+divergências abaixo foram aceitas pelo mantenedor em 2026-12-07. O texto das decisões acima
+fica como foi aceito; [D40–D51](../../specs/001-fullstack-foundation/research.md#d40--topologia-de-publicação-no-dokploy-homologação)
+e os [guias de operação](../operacao/) já trazem a forma revista. Detalhes e evidências: registros
+do checkpoint P2 em [tasks.md](../../specs/001-fullstack-foundation/tasks.md).
+
+| Ponto (seção) | Desenho aceito | Comprovado na Phase 32 |
+|---|---|---|
+| Certificado (§1) | *file mount* do Dokploy | `secrets:` lidos de `../files/`, gerados por SSH (decidido na Phase 31: o `.pfx` é binário); o Deploy preserva a pasta |
+| Rede (§1, §3) | Isolated Deployments ligado | Marcado *Deprecated* no Dokploy v0.31.7, mas funciona **se ligado antes do primeiro Deploy** (rede `<appName>`, Traefik conectado pelo Dokploy). Ligado depois, a `api` fica na `dokploy-network`: caminho manual (`network connect` + Detach), não declarativo. A empresa A usa o caminho manual; aceito porque A e B de homologação serão excluídas antes da produção |
+| Proxy confiável (§3) | `REDE_PROXY_CIDR` para o limite de login por cliente | Também **obrigatório para a interface**: vazio, o login falha com 500 no token antiforgery (causa exata não confirmada no código) |
+| Registro (§2) | Token `read:packages`; pacotes privados | `read:packages` basta. Os pacotes **nasceram públicos** e foram trocados à mão. O Deploy só baixa `postgres` e `api`; as imagens dos profiles são baixadas por SSH com login temporário e `logout`, antes de cada migration, conta ou restauração (podem sumir do cache) |
+| Cópias (§6) | `<prefixo>/<appName>/…`; regras do R2 por `diaria/`, `semanal/`, `pre-atualizacao/` | Caminho real `<appName>_postgres/<prefixo>/<timestamp>.sql.gz`; as regras precisam do prefixo com o `appName`, criadas depois do Compose e refeitas se ele mudar. Formulário sem senha (`trust`). O Test da Destination só lista; o list/delete e o isolamento entre buckets são provados por `infra/scripts/sonda-r2.sh` |
+| Restauração (§6) | Restore do Dokploy no banco de preparo | O Dokploy só restaura arquivo da **pasta do próprio serviço**: no ensaio e na reconstrução, o objeto é copiado antes para a pasta do Compose de destino. O owner restaura sem erro de privilégio |
+| Liberação (§5) | `acesso revisar` nega enquanto houver sessão válida | Confirmado em B; em A a sessão restaurada já tinha expirado (30 min) e o `revisar` passou. O ensaio passou a fazer a restauração e o `revisar` logo depois do ponto de recuperação |
+| Aviso de cópia (§8) | Mensagem do Dokploy sem segredo (verificar) | Sem segredo **e sem causa** (`[command omitted]`); o diagnóstico é feito no Dokploy. Falha provocada com a Secret Access Key inválida (token revogado dispensado pelo mantenedor) |
+
+Riscos aceitos atualizados: “token do R2 sem permissão de apagar” e “segredo no texto da
+notificação” deixam de ser hipóteses (sonda aprovada; mensagem sem segredo). Entram dois: a
+**dependência do `appName`** nas regras de expiração e na restauração (mitigada pelos guias:
+regras e cópia do objeto refeitas na reconstrução) e as **imagens dos profiles fora do cache**
+(mitigada pela conferência com `docker images` e pelo login temporário documentado).

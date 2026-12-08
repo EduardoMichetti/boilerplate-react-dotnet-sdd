@@ -14,13 +14,37 @@ Decisões de referência: [ADR 0008](../adr/0008-publicacao-e-recuperacao-no-dok
 [D46–D51](../../specs/001-fullstack-foundation/research.md#d46--atualização-por-empresa-com-pausa-curta-e-recuperação-fr-015-fr-032)
 e [operations §10.3–§10.6](../../specs/001-fullstack-foundation/contracts/operations.md).
 
-Nos comandos, `<appName>` é o App Name do Compose da empresa no Dokploy, e todos rodam por SSH no
-diretório `/etc/dokploy/compose/<appName>/code`. Para encurtar:
+Nos comandos, `<appName>` é o App Name **real** do Compose da empresa no Dokploy, com o sufixo
+aleatório que o Dokploy acrescenta depois do Save (confira com `ls /etc/dokploy/compose/`). Todos
+rodam no terminal da VPS (o prompt `root@…`), não no PowerShell do PC, no diretório
+`/etc/dokploy/compose/<appName>/code`. Para encurtar:
 
 ```bash
 cd /etc/dokploy/compose/<appName>/code
 dc() { docker compose -p <appName> --env-file .env "$@"; }
 ```
+
+- **Depois de cada Deploy, repita o `cd`**: o Deploy recria a pasta `code`, e o terminal que estava
+  nela responde `getwd: no such file`.
+- **`IdTenant` e `IdAmbiente`** vêm do registro da instalação. Para conferir com o host, leia o
+  `.env` sem as aspas que o Dokploy grava: `grep -E '^(IdTenant|IdAmbiente|BANCO_APP)=' .env | tr -d '"'`.
+- **Imagens `migrations` e `operations`**: o Deploy baixa só `postgres` e `api`, e as imagens dos
+  profiles podem sumir do host (aconteceu na homologação entre dois ensaios, causa não confirmada).
+  Antes de qualquer migration, conta, revogação, revisão, ensaio ou restauração, confira:
+
+  ```bash
+  docker images | grep bps-
+  ```
+
+  Se faltar `bps-migrations` ou `bps-operations` com a `VERSAO_IMAGEM` da empresa, o comando
+  falha com `unauthorized`. Baixe com um login temporário (token `read:packages` do Bitwarden,
+  colado quando pedido) e saia em seguida, para o token não ficar gravado no host:
+
+  ```bash
+  docker login ghcr.io -u <usuario-github>
+  dc --profile migrations --profile operations pull migrations operations
+  docker logout ghcr.io
+  ```
 
 ## 1. Valores de recuperabilidade (ambiente de validação L4)
 
@@ -56,13 +80,30 @@ Dokploy → **Settings → Destinations → Add** (tipo S3), com os dados da pas
 | Região | `auto` |
 | Endpoint | `https://<id-da-conta>.r2.cloudflarestorage.com` |
 
-**Test**. Antes do primeiro uso, **verificar** que o token lista e apaga objetos (a retenção do
-Dokploy depende disso) e que o token de A não lista o bucket de B; registrar no checkpoint.
+Digite o Endpoint à mão, ou confira que não sobrou espaço ou tabulação no fim do campo (senão:
+“not a valid URI”). No Bitwarden, a **Access Key ID** tem 32 caracteres e a **Secret Access Key**
+64; o “Token value” do R2 não é usado aqui.
+
+**Test** → “Connection Success”. O Test só **lista** o bucket (é um `rclone ls`). A prova de que o
+token também grava e apaga (a retenção do Dokploy depende disso) e de que não alcança o bucket da
+outra empresa é a sonda da [preparação §6.3](preparacao-ambiente.md#63-tokens-de-acesso-um-por-bucket),
+feita uma vez por token. Na homologação: os dois tokens gravam, listam e apagam no próprio bucket
+e recebem 403 no bucket da outra empresa.
 
 ### 2.2 Rotinas (no Compose da empresa)
 
-Compose da empresa → **Backups → Create Backup**, uma vez por rotina, com serviço `postgres`, banco
-`<BANCO_APP>`, usuário `<BANCO_APP>_owner` e a Destination da empresa:
+Compose da empresa → **Backups → Create Backup**, uma vez por rotina. Campos do formulário no
+Dokploy v0.31.7:
+
+| Campo | Valor |
+|---|---|
+| Destination | a **da empresa** (`bps-hml-a-copias` ou `-b-`) |
+| Service Name | `postgres` |
+| Database | `<BANCO_APP>` |
+| Database User | `<BANCO_APP>_owner` (o formulário **não pede senha**: o `trust` local do container basta) |
+| Prefix Destination | o prefixo da tabela abaixo, **sem barra** |
+| Schedule e Keep the latest | da tabela abaixo |
+| Custom File Name | **vazio** |
 
 | Rotina | Prefixo | Cron (UTC) | Keep the latest |
 |---|---|---|---|
@@ -71,14 +112,27 @@ Compose da empresa → **Backups → Create Backup**, uma vez por rotina, com se
 | pré-atualização | `pre-atualizacao` | `0 0 1 1 *` (só “Run manual backup”) | 3 |
 
 O Dokploy executa `pg_dump -Fc --no-acl --no-owner -h localhost -U <BANCO_APP>_owner <BANCO_APP> | gzip`
-e grava `<prefixo>/<appName>/<appName>-<nome>-<timestamp>.sql.gz`. Se o formulário exigir senha,
-use `SENHA_OWNER` (**verificar** se o campo é obrigatório com o `trust` local do container).
+e grava no bucket:
 
-Segunda barreira: as regras de expiração do bucket (`diaria/` 9 dias, `semanal/` e
-`pre-atualizacao/` 35 dias), já criadas. O R2 criptografa em repouso; o arquivo não é cifrado pelo
-Dokploy (aceito na homologação, só com dados sintéticos).
+```text
+<appName>_postgres/<prefixo>/<timestamp>.sql.gz      ex.: <appName>_postgres/diaria/2026-12-07T11-14-33-646Z.sql.gz
+```
 
-Conferência: **Run manual backup** da `diaria` → o objeto aparece em `diaria/…` no bucket da empresa.
+A pasta do serviço (`<appName>_postgres`) vem **antes** do prefixo, e o nome do arquivo não leva o
+`appName`.
+
+**Segunda barreira: regras de expiração do bucket**, criadas **depois** do Compose, porque o
+prefixo depende do `appName` ([preparação §6.4](preparacao-ambiente.md#64-regras-de-expiração-segunda-barreira-de-retenção)):
+`<appName>_postgres/diaria/` 9 dias, `<appName>_postgres/semanal/` e
+`<appName>_postgres/pre-atualizacao/` 35 dias. **Se o Compose for recriado** (outro `appName`, como
+na reconstrução do §7), refaça as três regras com o prefixo novo; as antigas deixam de casar e
+expiram só o que sobrou. O R2 criptografa em repouso; o arquivo não é cifrado pelo Dokploy (aceito
+na homologação, só com dados sintéticos).
+
+Conferência: **Run manual backup** de cada rotina → o objeto aparece em
+`<appName>_postgres/<prefixo>/` no bucket **da própria empresa** (e não no da outra), e o Telegram
+recebe “Database Backup Successful”. No dia seguinte, um objeto da `diaria` com horário de
+06:00 UTC prova que o agendamento rodou sozinho.
 
 ## 3. Avisos de falha
 
@@ -86,10 +140,16 @@ Canal: o bot do Telegram do mantenedor (preparação §7).
 
 1. Dokploy → **Notifications**: a notificação Telegram com o evento **Database Backup** ligado (avisa
    sucesso e erro, também de backup de Compose).
-2. Provocar uma vez por empresa (quickstart §15): troque a Destination da empresa por um token
-   revogado → **Run manual backup** falha → o aviso chega ao Telegram. Confira que a mensagem **não**
-   contém segredo (**verificar**: o Dokploy repassa o erro cru). Restaure a Destination e rode uma
-   cópia com sucesso.
+2. Provocar uma vez por empresa (quickstart §15): na Destination da empresa, troque a **Secret
+   Access Key** por um valor inválido (guarde a real no Bitwarden; revogar o token não tem volta e
+   dá o mesmo aviso) → **Test** falha (`403 … SignatureDoesNotMatch`) → **Run manual backup** da
+   `diaria` falha (“Error creating the manual backup”) → chega ao Telegram “Database Backup
+   Failed”, com projeto, aplicação, banco, data e hora. Recoloque a chave real e rode uma cópia
+   com sucesso (chega “Database Backup Successful”).
+   - O aviso de falha **não traz segredo, mas também não traz a causa**: o erro aparece como
+     `Command execution failed: Command failed: [command omitted]`. O diagnóstico é feito no
+     Dokploy: comece pelo **Test** da Destination, que mostra a saída do `rclone` (sem chave nem
+     segredo).
 3. A partir da v2, a limpeza semanal de sessões avisa falha pelo próprio host operacional (D51).
 
 ## 4. Restaurar uma empresa
@@ -108,9 +168,16 @@ instalação** (não do Dokploy).
 
    Esperado: `OK <BANCO_APP>_restauracao criado vazio (dono <BANCO_APP>_owner)…`. Recusa com
    `PREPARO_EXISTENTE` se sobrou um preparo anterior (promova-o ou remova-o antes).
-3. **Restauração do Dokploy**: Compose de destino → **Backups → Restore**: Destination **da mesma
-   empresa**, a cópia desejada, banco **`<BANCO_APP>_restauracao`** e usuário `<BANCO_APP>_owner`
-   (**verificar** na primeira vez que a restauração com o owner conclui sem erro de privilégio).
+3. **Restauração do Dokploy**. O Dokploy só restaura arquivo da **pasta do próprio serviço**
+   (`<appName>_postgres/…` do Compose de destino); arquivo de outra pasta é recusado com “Backup
+   file does not belong to this service”. Quando o Compose de destino não é o que fez a cópia
+   (ensaio, §6; reconstrução, §7), copie antes o objeto, no painel do R2, no bucket **da mesma
+   empresa**: **Download** de `<appName-origem>_postgres/<prefixo>/<arquivo>.sql.gz` e **Upload**
+   em `<appName-destino>_postgres/<prefixo>/`, com o mesmo nome.
+
+   Compose de destino → **Backups → Restore**: Destination **da mesma empresa**, a cópia desejada,
+   banco **`<BANCO_APP>_restauracao`** e usuário `<BANCO_APP>_owner`. Esperado: `Restore completed
+   successfully!` (o owner restaura sem erro de privilégio).
 4. **Promoção com validação do alvo**:
 
    ```bash
@@ -135,8 +202,10 @@ instalação** (não do Dokploy).
      --context AcessoTenantDbContext -- --tenant-id <IdTenant> --environment-id <IdAmbiente>
    ```
 
-6. **Deploy** (a `api` sobe **inativa**: login responde “empresa indisponível”) e siga para a
-   liberação (§5).
+6. **Deploy** (refaça o `cd` depois) e siga para a liberação (§5). A `api` sobe **inativa**:
+   `/health/ready` responde 503 e o login de qualquer conta responde “Email ou senha inválidos”,
+   a mesma mensagem da senha errada (com a instalação inativa a API não confere a senha e não
+   revela o estado).
 7. Depois da liberação, apague à mão o banco anterior, se não for mais necessário:
 
    ```bash
@@ -167,7 +236,11 @@ desde o §4.
 
    Esperado: `sucesso` com `contas` ordenadas por email, cada uma com `ativa`, `bloqueadaAte` e
    `permissoes` (`efetiva=false` = concessão de módulo fora do catálogo da versão). Antes da
-   revogação, a resposta é `negado` `SESSOES_NAO_REVOGADAS`. Esta é a única saída com email e nome:
+   revogação, a resposta é `negado` `SESSOES_NAO_REVOGADAS` **se** a cópia tiver alguma sessão
+   ainda vigente no momento do comando: último uso dentro da janela de inatividade (30 min na
+   homologação) e antes do teto absoluto (8 h desde o login).
+   Com sessões já expiradas, o `revisar` passa mesmo antes da revogação; revogue assim mesmo.
+   Esta é a única saída com email e nome:
    confira na tela e **não** copie a lista para o checkpoint, chat ou print; corrija o que for
    preciso com `conta desativar` / `permissao revogar` antes de reativar.
 3. Reativar: aba Environment `EstadoTenant=Ativo` → **Save** → **Deploy**; `/health/ready` 200 e
@@ -176,53 +249,112 @@ desde o §4.
 ## 6. Ensaio de restauração
 
 Quando: antes de cada publicação com migration e pelo menos a cada trimestre, para cada empresa
-(NFR-009, SC-007). Nunca no banco em uso nem no da outra empresa. Cronometre cada etapa.
+(NFR-009, SC-007). Nunca no banco em uso nem no da outra empresa. Anote a hora (UTC) de cada etapa.
+O roteiro é escrito para A; para B, troque `a` por `b`, e a “outra empresa” passa a ser A.
 
-1. **Compose de ensaio**: novo serviço Compose `bps-hml-a-ensaio` (Raw, mesmo
-   `compose.publicacao.yaml` da versão publicada), com **as mesmas** `IdTenant`, `IdAmbiente` e
-   `BANCO_APP` de A (o marcador precisa conferir), **segredos próprios**, certificado próprio
-   ([publicação §5](publicacao.md#5-certificado-de-proteção-de-dados)), `EstadoTenant=Inativo`,
-   Isolated Deployments e domínio `ensaio-a.hml.<seu-dominio>`. **Sem** rotinas de cópia. Deploy:
+**A ordem importa.** Tudo o que é demorado (Compose, domínio, rede, alvo errado) vem **antes** do
+ponto de recuperação. Assim, a restauração e o primeiro `acesso revisar` cabem na janela de
+inatividade da sessão guardada (30 min), e a negação `SESSOES_NAO_REVOGADAS` é de fato exercitada.
+Na homologação, da cópia à promoção levou ≈ 9 min, e o ensaio inteiro ≈ 49 min (RTO: 4 h).
+
+1. **Valores do ensaio** (no PC): gere senhas próprias, reaproveitando os ids e o banco de A (o
+   marcador da cópia precisa conferir), e guarde numa anotação **do ensaio** no Bitwarden:
+
+   ```powershell
+   pwsh ./infra/scripts/gerar-valores-empresa.ps1 -Sufixo a -NomeOperador <nome> `
+     -IdTenant <IdTenant-de-A> -IdAmbiente <IdAmbiente-de-A> -Rotulo Ensaio
+   ```
+
+   Na VPS, confira as imagens dos profiles (início deste guia).
+2. **Compose de ensaio**: novo serviço Compose `bps-hml-a-ensaio` (Raw, mesmo
+   `compose.publicacao.yaml` da versão publicada), com **Isolated Deployments ligado antes do
+   primeiro Deploy** e **sem** rotinas de cópia. Aba Environment (valores sem aspas) com os valores
+   do passo 1, `EstadoTenant=Inativo` e a mesma `VERSAO_IMAGEM` de A. Antes do Deploy, confira os
+   três campos que já causaram erro:
+   - `BANCO_APP` = o de A (o `appdb_cliente_x` do exemplo cria o banco errado e obriga a
+     `down -v` e novo Deploy);
+   - `VERSAO_IMAGEM` **com** o prefixo `sha-` (copie a tag do resumo do CI);
+   - `REGISTRO_IMAGENS` com o dono exato do GHCR.
+
+   Anote o `appName` real (`ls /etc/dokploy/compose/`), gere o certificado próprio em
+   `/etc/dokploy/compose/<appName-do-ensaio>/files/`
+   ([publicação §5](publicacao.md#5-certificado-de-proteção-de-dados)) e faça o **Deploy**:
    `postgres` sobe com o banco vazio do `init-db.sh`.
-2. **Ponto de recuperação**: em A, crie a conta `antes-<data>@exemplo.invalido`, entre com ela no
-   navegador e guarde o cookie de sessão (DevTools); rode **Run manual backup** da rotina `diaria`
-   de A; crie a conta `depois-<data>@exemplo.invalido`.
-3. **Impressão da outra empresa** (B), antes:
+3. **Domínio e rede do ensaio**, ainda com a instalação inativa: domínio
+   `ensaio-a.hml.<seu-dominio>` (Service Name `api`) e `REDE_PROXY_CIDR` = sub-rede da rede
+   `<appName-do-ensaio>`, como na [publicação §8](publicacao.md#8-domínio-com-https-reativação-e-rede-do-proxy)
+   passos 1, 2 e 4, **mas sem** mudar `EstadoTenant`. Save → Deploy. Sem eles, o login pelo
+   navegador no fim do ensaio falha.
+4. **Alvo errado é recusado** (com qualquer cópia de A já existente, como a automática da
+   madrugada): copie o objeto para a pasta do serviço do ensaio (§4 passo 3), faça §4 passos 1 a 3
+   no Compose de ensaio (o `EstadoTenant` já está `Inativo`; basta o `dc stop api`) e promova com `IdTenant`/`IdAmbiente` **de B** → `ALVO_DIVERGENTE`
+   (“preparo apagado, destino intacto”). Confira que o banco do ensaio continua sem tabelas.
+5. **Impressão da outra empresa** (B), antes:
 
    ```bash
    docker compose -p <appName-B> --env-file /etc/dokploy/compose/<appName-B>/code/.env \
      exec -T postgres bps-impressao-banco.sh > /root/impressao-b-antes.txt
    ```
 
-4. **Alvo errado é recusado**: no Compose de ensaio, §4 passos 2 e 3 (Destination **de A**, a
-   cópia do passo 2) e promova com `IdTenant`/`IdAmbiente` **de B** → `ALVO_DIVERGENTE`; o banco do
-   ensaio continua sem tabelas.
-5. **Restauração correta**: §4 passos 2 a 6 com os ids de A (sem `--substituir`).
-6. **Inativa**: login com `antes-…` → empresa indisponível; requisição com o cookie guardado → 401.
-7. **Liberação** (§5): `acesso revisar` antes de revogar → `SESSOES_NAO_REVOGADAS`; revogar →
-   `quantidadeRevogada` ≥ 1; revisar → lista com `antes-…` e **sem** `depois-…`; reativar; login
-   com `antes-…` funciona; o histórico tem os registros `RevogarTodasSessoes` e `RevisarAcesso`
-   com o login individual do operador.
-8. **B intacta**: repita a impressão de B em `/root/impressao-b-depois.txt` e
-   `diff /root/impressao-b-antes.txt /root/impressao-b-depois.txt` sem diferença (sem uso de B
-   durante o ensaio).
-9. **Encerrar**: exclua o Compose de ensaio **com volumes**; apague as impressões.
-10. **Registrar** uma linha em [ensaios-restauracao.md](ensaios-restauracao.md) e corrigir este guia
-    onde houve dúvida.
+6. **Ponto de recuperação**, em A e sem pausa daqui até o passo 8:
+   1. crie a conta `antes-<data>@exemplo.invalido` ([publicação §7](publicacao.md#7-conta-sintética));
+      a senha precisa ter de 12 a 128 caracteres, com maiúscula, minúscula, número e símbolo
+      (senão: `SENHA_FORA_DA_POLITICA`);
+   2. entre com ela no navegador e guarde o cookie `__Host-bps-session` (DevTools → Application →
+      Cookies). Na VPS, confira que ele prova a sessão (sem o `X-Tenant-Id` a resposta é 400):
 
-Para B, o mesmo roteiro com `bps-hml-b-ensaio`, `ensaio-b.hml.<seu-dominio>` e a impressão de A.
+      ```bash
+      curl -s -o /dev/null -w '%{http_code}\n' -H 'Cookie: __Host-bps-session=<valor>' \
+        -H 'X-Tenant-Id: <IdTenant-de-A>' https://a.hml.<seu-dominio>/api/v1/me
+      ```
+
+      Esperado: `200` (essa chamada também conta como a última atividade da sessão);
+   3. **Run manual backup** da rotina `diaria` de A e anote a hora;
+   4. crie a conta `depois-<data>@exemplo.invalido`.
+7. **Restauração correta**: copie a cópia do passo 6.3 para a pasta do serviço do ensaio e faça
+   §4 passos 2 a 5 com os ids de A (sem `--substituir`; a `api` do ensaio continua parada desde o
+   passo 4).
+8. **Revisar antes de revogar**: §5 passo 2 → `negado` `SESSOES_NAO_REVOGADAS`. Não precisa de
+   Deploy nem de login; se passar de 30 min da última atividade da sessão, a resposta será
+   `sucesso` e a negação não terá sido exercitada (registre isso).
+9. **Inativa**: Deploy do ensaio (§4 passo 6); `health/ready` → 503; login com `antes-…` → “Email
+   ou senha inválidos”; o cookie guardado contra o ensaio → 401:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -H 'Cookie: __Host-bps-session=<valor>' \
+     -H 'X-Tenant-Id: <IdTenant-de-A>' https://ensaio-a.hml.<seu-dominio>/api/v1/me
+   ```
+
+10. **Liberação** (§5): revogar → `quantidadeRevogada` ≥ 1; revisar → lista com `antes-…` e
+    **sem** `depois-…`; reativar; login com `antes-…` funciona e mostra “Meu acesso”; o histórico
+    tem `RevisarAcesso` (`Negado`), `RevogarTodasSessoes` e `RevisarAcesso` (`Sucesso`), com o
+    login individual do operador.
+11. **B intacta**: repita a impressão de B em `/root/impressao-b-depois.txt` e
+    `diff /root/impressao-b-antes.txt /root/impressao-b-depois.txt` sem diferença (sem uso de B
+    durante o ensaio).
+12. **Encerrar**: exclua o Compose de ensaio **com volumes**; apague as impressões. Fora da VPS:
+    apague a pasta `<appName-do-ensaio>_postgres/` do bucket de A (as regras de expiração não a
+    cobrem), os `.sql.gz` baixados no PC e o cookie e a anotação do ensaio no Bitwarden.
+13. **Registrar** uma linha em [ensaios-restauracao.md](ensaios-restauracao.md) e corrigir este guia
+    onde houve dúvida.
 
 ## 7. Reconstrução após perda da VPS
 
 Só são necessários a cópia no R2 e o registro da instalação fora da VPS.
 
 1. Nova VPS com Dokploy, DNS apontando para ela, painel protegido e Telegram
-   ([preparação §3–§5 e §7](preparacao-ambiente.md)); registro de imagens no Dokploy.
-2. Para cada empresa, [publicação §3–§5](publicacao.md#3-serviço-compose-raw) com **os mesmos**
-   identidade e segredos do registro, a última `VERSAO_IMAGEM` publicada e um **certificado novo**
-   (o antigo se perdeu com a VPS); `EstadoTenant=Inativo`; Deploy.
+   ([preparação §3–§5 e §7](preparacao-ambiente.md)); registro de imagens no Dokploy
+   (preparação §8). Numa VPS nova, nenhuma imagem está no host: as dos profiles exigem o login
+   temporário do início deste guia.
+2. Para cada empresa, [publicação §3–§5](publicacao.md#3-serviço-compose-raw) (Isolated
+   Deployments ligado antes do primeiro Deploy) com **os mesmos** identidade e segredos do
+   registro, a última `VERSAO_IMAGEM` publicada e um **certificado novo** (o antigo se perdeu com a
+   VPS); `EstadoTenant=Inativo`; Deploy. O Compose novo tem **outro `appName`**: anote-o.
 3. Destination da empresa (§2.1) e restauração da cópia mais recente (§4, destino sem tabelas,
-   sem `--substituir`), migrations e liberação (§5).
-4. Domínio (publicação §8), rotinas de cópia e avisos (§2.2, §3).
+   sem `--substituir`), migrations e liberação (§5). A cópia está na pasta do `appName` antigo:
+   copie-a para a pasta do serviço novo antes do Restore (§4 passo 3).
+4. Domínio e `REDE_PROXY_CIDR` (publicação §8), rotinas de cópia e avisos (§2.2, §3). **Refaça as
+   regras de expiração** do bucket com o prefixo do `appName` novo (§2.2); a pasta do `appName`
+   antigo continua expirando pelas regras antigas, que podem ser apagadas quando ela esvaziar.
 5. Como a chave de proteção de dados é nova, **todos os usuários entram de novo** (sessões e
    cookies antigos não valem). A perda de dados é a do intervalo desde a última cópia (RPO 24 h).
