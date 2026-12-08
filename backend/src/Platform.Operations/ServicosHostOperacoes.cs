@@ -2,7 +2,10 @@ namespace Platform.Operations;
 
 using App.Composition;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Platform.Application.Access.Operations.Ports;
 using Platform.Application.Auditing;
+using Platform.Application.Configuration;
 using Platform.Infrastructure;
 using Platform.Modules;
 
@@ -30,6 +33,14 @@ public static class ServicosHostOperacoes
 
         servicos.AdicionarInfraestruturaAcesso();
         servicos.AdicionarCasosUsoOperacoes();
+
+        // Aviso de falha da limpeza agendada (D51): sem configuração (fora do container agendador), não envia.
+        servicos.AddOptions<OpcoesAvisoFalha>();
+        servicos.AddSingleton<IAvisoFalhaAgendador>(p => new AvisoFalhaTelegram(
+            new HttpClient(),
+            p.GetRequiredService<IOptions<OpcoesAvisoFalha>>(),
+            p.GetRequiredService<TimeProvider>(),
+            Console.Error));
 
         // Mesma lista única de módulos da API (D27): o catálogo efetivo decide o que pode ser concedido.
         servicos.AdicionarComposicaoModulos();

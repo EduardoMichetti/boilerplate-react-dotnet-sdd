@@ -260,6 +260,12 @@ namespace Platform.Infrastructure.Persistence.TenantAccess.Migrations
                         .HasColumnType("character varying(128)")
                         .HasComment("Login PostgreSQL individual autenticado do operador.");
 
+                    b.Property<string>("PapelExecutor")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasComment("Papel do executor pelo grupo PostgreSQL do login (Operador, Agendador); Agendador só em LimparSessoes.");
+
                     b.Property<int?>("QuantidadeRemovida")
                         .HasColumnType("integer")
                         .HasComment("Somente LimparSessoes: sessões removidas (0 quando nada elegível ou falha).");
@@ -300,6 +306,8 @@ namespace Platform.Infrastructure.Persistence.TenantAccess.Migrations
                             t.HasCheckConstraint("ck_operacoes_acesso_limpeza", "(\"TipoOperacao\" = 'LimparSessoes' AND \"RetencaoDias\" IS NOT NULL AND \"InstanteCorte\" IS NOT NULL AND \"QuantidadeRemovida\" IS NOT NULL AND \"IdUsuarioAlvo\" IS NULL AND \"CodigoPermissao\" IS NULL) OR (\"TipoOperacao\" <> 'LimparSessoes' AND \"RetencaoDias\" IS NULL AND \"InstanteCorte\" IS NULL AND \"QuantidadeRemovida\" IS NULL)");
 
                             t.HasCheckConstraint("ck_operacoes_acesso_login_operador", "char_length(\"LoginOperador\") BETWEEN 1 AND 128");
+
+                            t.HasCheckConstraint("ck_operacoes_acesso_papel_executor", "\"PapelExecutor\" IN ('Operador', 'Agendador') AND (\"PapelExecutor\" = 'Operador' OR \"TipoOperacao\" = 'LimparSessoes')");
 
                             t.HasCheckConstraint("ck_operacoes_acesso_resultado", "\"Resultado\" IN ('Sucesso', 'Negado', 'Falha')");
 

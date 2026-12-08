@@ -27,7 +27,8 @@ public sealed class CasoUsoRedefinirSenha(
         Guid idOperacao = contextoOperacao.IdOperacao;
         DateTimeOffset agora = contextoOperacao.InstanteOperacao;
 
-        var autorizacao = await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento);
+        var autorizacao = (await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento))
+            .RestringirA(TipoOperacaoAcesso.RedefinirSenha);
         if (!autorizacao.Autorizado)
         {
             return ResultadoOperacao.CriarNegado(

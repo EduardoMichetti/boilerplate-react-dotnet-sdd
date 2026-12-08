@@ -29,7 +29,8 @@ public sealed class CasoUsoCriarConta(
         Guid idOperacao = contextoOperacao.IdOperacao;
         DateTimeOffset agora = contextoOperacao.InstanteOperacao;
 
-        var autorizacao = await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento);
+        var autorizacao = (await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento))
+            .RestringirA(TipoOperacaoAcesso.CriarConta);
         if (!autorizacao.Autorizado)
         {
             return ResultadoOperacao.CriarNegado(

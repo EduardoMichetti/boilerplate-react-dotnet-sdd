@@ -33,6 +33,10 @@ public sealed class ConfiguracaoRegistroOperacaoAcesso : IEntityTypeConfiguratio
             tabela.HasCheckConstraint(
                 "ck_operacoes_acesso_login_operador",
                 "char_length(\"LoginOperador\") BETWEEN 1 AND 128");
+            tabela.HasCheckConstraint(
+                "ck_operacoes_acesso_papel_executor",
+                $"\"PapelExecutor\" IN ({MapeamentoAuditoria.ValoresEnum<PapelExecutorOperacao>()}) " +
+                "AND (\"PapelExecutor\" = 'Operador' OR \"TipoOperacao\" = 'LimparSessoes')");
         });
 
         construtor.HasKey(r => r.IdOperacao);
@@ -55,6 +59,12 @@ public sealed class ConfiguracaoRegistroOperacaoAcesso : IEntityTypeConfiguratio
             .IsRequired()
             .HasMaxLength(128)
             .HasComment("Login PostgreSQL individual autenticado do operador.");
+
+        MapeamentoAuditoria.MapearEnumTexto(
+                construtor.Property(r => r.PapelExecutor),
+                "Papel do executor pelo grupo PostgreSQL do login (Operador, Agendador); Agendador só em LimparSessoes.")
+            .HasMaxLength(16)
+            .IsRequired();
 
         MapeamentoAuditoria.MapearEnumTexto(construtor.Property(r => r.TipoOperacao), "Tipo da operação restrita.")
             .IsRequired();

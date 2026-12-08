@@ -3,7 +3,9 @@ namespace Platform.Application.Access.Operations.Ports;
 using Platform.Domain.Access;
 
 /// <summary>
-/// Dados para gravação no histórico append-only <c>access.operacoes_acesso</c>.
+/// Dados para gravação no histórico append-only <c>access.operacoes_acesso</c>. <paramref name="PapelExecutor"/>
+/// vem da autorização; só <c>sessao limpar</c> chega a gravar com <c>Agendador</c> (os demais casos de uso negam
+/// esse papel antes de qualquer gravação), por isso o padrão é <c>Operador</c>.
 /// </summary>
 public sealed record DadosRegistroOperacao(
     Guid IdOperacao,
@@ -18,7 +20,8 @@ public sealed record DadosRegistroOperacao(
     string CodigoResultado,
     int? RetencaoDias = null,
     DateTimeOffset? InstanteCorte = null,
-    int? QuantidadeRemovida = null);
+    int? QuantidadeRemovida = null,
+    PapelExecutorOperacao PapelExecutor = PapelExecutorOperacao.Operador);
 
 /// <summary>
 /// Transação atômica que engloba a mutação da operação e o registro de auditoria de sucesso.

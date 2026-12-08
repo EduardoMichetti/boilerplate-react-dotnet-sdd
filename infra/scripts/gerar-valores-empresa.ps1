@@ -34,6 +34,8 @@ function Novo-Hex([int]$bytes) {
 
 $banco = "appdb_cliente_$Sufixo"
 $login = "${banco}_op_$NomeOperador"
+# v2 (D43): login individual do agendador de `sessao limpar`, distinto do login do operador.
+$agendador = "${banco}_agendador_1"
 if ($banco.Length -gt 41) { throw "BANCO_APP excede 41 caracteres: $banco" }
 
 $bloco = @"
@@ -49,6 +51,8 @@ SENHA_OWNER=$(Novo-Hex 24)
 SENHA_RUNTIME=$(Novo-Hex 24)
 LOGIN_OPERADOR_ACESSO=$login
 SENHA_OPERADOR_ACESSO=$(Novo-Hex 24)
+LOGIN_AGENDADOR=$agendador
+SENHA_AGENDADOR=$(Novo-Hex 24)
 
 # Preencher depois:
 # Endereço hml = https://$Sufixo.hml.<seu-dominio>

@@ -4,6 +4,8 @@ using Platform.Domain.Access;
 
 /// <summary>
 /// Resultado da execução de um comando operacional no host Platform.Operations (FR-033).
+/// <c>PapelExecutor</c> é preenchido por <c>sessao limpar</c> depois da autorização (operations §10.4) e fica
+/// nulo quando a execução terminou antes de conhecer o papel.
 /// </summary>
 public sealed record ResultadoOperacao(
     Guid IdOperacao,
@@ -20,7 +22,8 @@ public sealed record ResultadoOperacao(
     int? QuantidadeRemovida = null,
     string? MensagemDiagnostico = null,
     int? QuantidadeRevogada = null,
-    IReadOnlyList<ContaRevisada>? Contas = null)
+    IReadOnlyList<ContaRevisada>? Contas = null,
+    PapelExecutorOperacao? PapelExecutor = null)
 {
     /// <summary>
     /// Indica se a operação foi executada com sucesso e persistida/auditada.

@@ -273,6 +273,47 @@ public sealed class TestesModeloAcessoUsuario
         Assert.Throws<ArgumentException>(registro.Validar);
     }
 
+    [Fact]
+    public void RegistroOperacaoAcesso_PapelAgendadorSoEmLimparSessoes()
+    {
+        RegistroOperacaoAcesso limpeza = new()
+        {
+            IdOperacao = IdentificadorV7.Gerar(Instante),
+            IdTenant = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            IdAmbiente = Guid.Parse("11111111-1111-4111-8111-111111111111"),
+            LoginOperador = "appdb_a_agendador_1",
+            PapelExecutor = PapelExecutorOperacao.Agendador,
+            TipoOperacao = TipoOperacaoAcesso.LimparSessoes,
+            RegistradaEm = Instante,
+            Resultado = ResultadoOperacaoAcesso.Sucesso,
+            CodigoResultado = "SUCESSO",
+            RetencaoDias = 30,
+            InstanteCorte = Instante.AddDays(-30),
+            QuantidadeRemovida = 0,
+        };
+        limpeza.Validar();
+
+        RegistroOperacaoAcesso criacao = new()
+        {
+            IdOperacao = IdentificadorV7.Gerar(Instante),
+            IdTenant = limpeza.IdTenant,
+            IdAmbiente = limpeza.IdAmbiente,
+            LoginOperador = "appdb_a_op_um",
+            PapelExecutor = PapelExecutorOperacao.Operador,
+            TipoOperacao = TipoOperacaoAcesso.CriarConta,
+            RegistradaEm = Instante,
+            Resultado = ResultadoOperacaoAcesso.Sucesso,
+            CodigoResultado = "SUCESSO",
+        };
+        criacao.Validar();
+
+        criacao.PapelExecutor = PapelExecutorOperacao.Agendador;
+        Assert.Equal("PapelExecutor", Assert.Throws<ArgumentException>(criacao.Validar).ParamName);
+
+        limpeza.PapelExecutor = (PapelExecutorOperacao)7;
+        Assert.Equal("PapelExecutor", Assert.Throws<ArgumentException>(limpeza.Validar).ParamName);
+    }
+
     private static UsuarioAplicacao CriarUsuario() => new()
     {
         Id = IdentificadorV7.Gerar(Instante),

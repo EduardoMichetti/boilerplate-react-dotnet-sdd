@@ -35,6 +35,12 @@ public sealed class RegistroOperacaoAcesso
     public string LoginOperador { get; set; } = string.Empty;
 
     /// <summary>
+    /// Papel do executor pelo grupo PostgreSQL do login (data-model §10.3); <c>Agendador</c> só em
+    /// <c>LimparSessoes</c>.
+    /// </summary>
+    public PapelExecutorOperacao PapelExecutor { get; set; }
+
+    /// <summary>
     /// Tipo da operação executada.
     /// </summary>
     public TipoOperacaoAcesso TipoOperacao { get; set; }
@@ -97,6 +103,11 @@ public sealed class RegistroOperacaoAcesso
         if (string.IsNullOrWhiteSpace(LoginOperador) || LoginOperador.Length > 128)
         {
             throw new ArgumentException("LoginOperador deve conter entre 1 e 128 caracteres.", nameof(LoginOperador));
+        }
+
+        if (!Enum.IsDefined(PapelExecutor) || !PapelExecutor.PodeExecutar(TipoOperacao))
+        {
+            throw new ArgumentException("PapelExecutor deve ser Operador, ou Agendador somente em LimparSessoes.", nameof(PapelExecutor));
         }
 
         if (CodigoPermissao is { Length: 0 or > 128 })

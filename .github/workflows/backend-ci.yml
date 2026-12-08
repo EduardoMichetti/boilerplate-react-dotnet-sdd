@@ -93,6 +93,8 @@ jobs:
             echo "SENHA_RUNTIME=$(gerar)"
             echo "LOGIN_OPERADOR_ACESSO=appdb_ci_op_ci"
             echo "SENHA_OPERADOR_ACESSO=$(gerar)"
+            echo "LOGIN_AGENDADOR=appdb_ci_agendador_1"
+            echo "SENHA_AGENDADOR=$(gerar)"
             echo "PORTA_POSTGRES_DEPURACAO=15432"
           } > "$ENV_CI"
           docker compose -f infra/compose.yaml --env-file "$ENV_CI" --profile migrations --profile operations config --quiet
@@ -107,6 +109,9 @@ jobs:
       # D40 (T243): o Compose de publicação só usa image:, não publica portas e não tem bind mount
       # (o certificado chega por secrets: de File Mounts do Dokploy). Env sintético desta execução;
       # o exemplo versionado sozinho DEVE falhar. Inconclusivo nunca aprova.
+      # v2 (T261, D50/D51): o agendador fica ativo (sem profile) e recebe só a própria credencial e o
+      # aviso; nenhum outro serviço recebe a credencial do agendador nem o aviso; a api não recebe a
+      # credencial de owner nem de operador. Conferido pelos valores sintéticos desta execução.
       - name: Validate publication Compose (D40)
         shell: bash
         run: |
@@ -114,6 +119,10 @@ jobs:
           ENV_PUB="$RUNNER_TEMP/compose-publicacao-ci.env"
           gerar() { openssl rand -hex 24; }
           umask 077
+          SENHA_OWNER_CI="$(gerar)"
+          SENHA_OPERADOR_CI="$(gerar)"
+          SENHA_AGENDADOR_CI="$(gerar)"
+          TOKEN_AVISO_CI="$(gerar)"
           {
             echo "REGISTRO_IMAGENS=ghcr.io/exemplo"
             echo "VERSAO_IMAGEM=sha-0123456789ab"
@@ -124,17 +133,46 @@ jobs:
             echo "EstadoTenant=Inativo"
             echo "BANCO_APP=appdb_ci"
             echo "SENHA_SUPERUSUARIO_POSTGRES=$(gerar)"
-            echo "SENHA_OWNER=$(gerar)"
+            echo "SENHA_OWNER=$SENHA_OWNER_CI"
             echo "SENHA_RUNTIME=$(gerar)"
             echo "LOGIN_OPERADOR_ACESSO=appdb_ci_op_ci"
-            echo "SENHA_OPERADOR_ACESSO=$(gerar)"
+            echo "SENHA_OPERADOR_ACESSO=$SENHA_OPERADOR_CI"
+            echo "LOGIN_AGENDADOR=appdb_ci_agendador_1"
+            echo "SENHA_AGENDADOR=$SENHA_AGENDADOR_CI"
+            echo "AvisoFalha__TokenBotTelegram=$TOKEN_AVISO_CI"
+            echo "AvisoFalha__IdChatTelegram=-1001234567890"
             echo "REDE_PROXY_CIDR=10.0.12.0/24"
           } > "$ENV_PUB"
           CONFIG="$(docker compose -f infra/dokploy/compose.publicacao.yaml --env-file "$ENV_PUB" \
             --profile migrations --profile operations config --format json)"
+          SEM_PERFIS="$(docker compose -f infra/dokploy/compose.publicacao.yaml --env-file "$ENV_PUB" config --services | sort | tr '\n' ' ')"
           rm -f "$ENV_PUB"
-          echo "$CONFIG" | jq -e '(.services | length) == 4' > /dev/null \
-            || { echo "::error::Compose de publicação inconclusivo: esperados postgres, api, migrations e operations."; exit 1; }
+          echo "$CONFIG" | jq -e '(.services | keys) == ["agendador", "api", "migrations", "operations", "postgres"]' > /dev/null \
+            || { echo "::error::Compose de publicação inconclusivo: esperados postgres, api, migrations, operations e agendador."; exit 1; }
+          [ "$SEM_PERFIS" = "agendador api postgres " ] \
+            || { echo "::error::Sem perfis, esperados só agendador, api e postgres (obtido: $SEM_PERFIS)."; exit 1; }
+          CREDENCIAIS="$(echo "$CONFIG" | jq -r \
+            --arg owner "$SENHA_OWNER_CI" --arg operador "$SENHA_OPERADOR_CI" \
+            --arg agendador "$SENHA_AGENDADOR_CI" --arg token "$TOKEN_AVISO_CI" '
+            def valores($s): [.services[$s].environment // {} | to_entries[] | .value // ""] | join("\n");
+            def contem($s; $v): valores($s) | contains($v);
+            def chaves($s): [.services[$s].environment // {} | keys[]];
+            (if contem("agendador"; $operador) or contem("agendador"; "appdb_ci_op_ci") then "agendador: credencial do operador" else empty end),
+            (if contem("agendador"; $owner) then "agendador: credencial do owner" else empty end),
+            (if (.services.agendador.environment.StringsConexao__BancoApp // "") | contains("Username=appdb_ci_agendador_1;") | not then "agendador: conexão sem o login do agendador" else empty end),
+            (if .services.agendador.environment.OperacaoAcesso__LoginAutorizado != "appdb_ci_agendador_1" then "agendador: LoginAutorizado diferente do login do agendador" else empty end),
+            (if contem("agendador"; $token) | not then "agendador: sem o token do aviso" else empty end),
+            (if (.services.agendador.entrypoint // []) != ["sleep", "infinity"] then "agendador: entrypoint diferente de sleep infinity" else empty end),
+            (if .services.agendador.restart != "unless-stopped" then "agendador: restart diferente de unless-stopped" else empty end),
+            ((["api", "migrations", "operations"][]) as $s |
+              (if contem($s; $agendador) or contem($s; "appdb_ci_agendador_1") then "\($s): credencial do agendador" else empty end),
+              (if contem($s; $token) or (chaves($s) | any(startswith("AvisoFalha"))) then "\($s): variáveis do aviso" else empty end)),
+            (if contem("api"; $owner) or contem("api"; $operador) then "api: credencial de owner ou operador" else empty end)')"
+          if [ -n "$CREDENCIAIS" ]; then
+            echo "::error::Compose de publicação distribui credenciais fora do serviço dono (G4/G16, D50):"
+            echo "$CREDENCIAIS"
+            exit 1
+          fi
           VIOLACOES="$(echo "$CONFIG" | jq -r '
             .services | to_entries[] | .key as $s | .value |
             (if has("build") then "\($s): build" else empty end),
@@ -150,7 +188,7 @@ jobs:
             echo "::error::infra/dokploy/.env.publicacao.example sozinho não deveria produzir configuração válida."
             exit 1
           fi
-          echo "Compose de publicação validado (só image:, sem ports:, sem bind mount)."
+          echo "Compose de publicação validado (só image:, sem ports:, sem bind mount; credenciais e aviso só nos serviços donos)."
 
       - name: NuGet Vulnerability Audit
         shell: bash

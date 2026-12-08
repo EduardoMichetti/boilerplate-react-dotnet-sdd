@@ -27,7 +27,8 @@ public sealed class CasoUsoRevogarPermissao(
         Guid idOperacao = contextoOperacao.IdOperacao;
         DateTimeOffset agora = contextoOperacao.InstanteOperacao;
 
-        var autorizacao = await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento);
+        var autorizacao = (await verificadorAutorizacao.VerificarAutorizacaoAsync(idTenant, idAmbiente, tokenCancelamento))
+            .RestringirA(TipoOperacaoAcesso.RevogarPermissao);
         if (!autorizacao.Autorizado)
         {
             return ResultadoOperacao.CriarNegado(

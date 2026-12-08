@@ -13,8 +13,17 @@
 #      (information_schema.role_table_grants/role_column_grants e ACL de esquemas e do banco);
 #   6. migrations da mesma versão sem efeito e API do destino pronta.
 #
+# v2 (T257; D43; data-model §10.4–§10.5): a origem é uma instalação nova da v2 (o init cria o grupo e o
+# login do agendador e a migration concede os privilégios dele). O destino nasce SEM o agendador, como um
+# cluster criado antes da v2: a promoção sem o passo privilegiado falha (PRIVILEGIOS_FALHARAM, preparo
+# mantido); bps-preparar-agendador.sh recusa role técnica, o login do operador e membro de
+# <banco>_operador sem criar nada, cria o grupo e o login com a senha por pipe e é idempotente (a segunda
+# execução troca a senha); a promoção então passa, os privilégios do agendador ficam iguais aos da origem
+# e o login do agendador executa "sessao limpar" no banco restaurado com papelExecutor Agendador.
+#
 # Uso (na raiz do repositório, com as quatro imagens já construídas):
 #   infra/scripts/verificar-restauracao.sh <imagem-postgres> <imagem-migrations> <imagem-operations> <imagem-api>
+# No Git Bash (Windows), aponte TMPDIR para um caminho C:/... (o docker do Windows não enxerga /tmp).
 #
 # Saída: somente "OK <etapa>" ou "FALHA <código>". Segredos são gerados nesta execução, vão para os
 # containers por arquivo de ambiente privado e nunca são impressos. Verificação inconclusiva nunca aprova.
@@ -70,6 +79,8 @@ trap limpar EXIT
 # Instalação A (a restaurada) e B (só a identidade, para provar a recusa do alvo errado).
 BANCO="appdb_rest"
 LOGIN_OPERADOR="appdb_rest_op_ci"
+LOGIN_AGENDADOR="appdb_rest_agendador_1"
+GRUPO_AGENDADOR="${BANCO}_agendador"
 ID_TENANT_A="$(uuid)"
 ID_AMBIENTE_A="$(uuid)"
 ID_TENANT_B="$(uuid)"
@@ -77,9 +88,10 @@ ID_AMBIENTE_B="$(uuid)"
 
 umask 077
 
-# Arquivo de ambiente do PostgreSQL; origem e destino com segredos próprios.
+# Arquivo de ambiente do PostgreSQL; origem e destino com segredos próprios. Com "agendador", o init da
+# instalação nova (v2) também cria o grupo e o login do agendador; sem, o cluster nasce como o da v1.
 escrever_env_postgres() {
-  local arquivo="$1"
+  local arquivo="$1" agendador="${2:-}"
   {
     echo "POSTGRES_USER=postgres"
     echo "POSTGRES_DB=postgres"
@@ -89,6 +101,10 @@ escrever_env_postgres() {
     echo "SENHA_RUNTIME=$(hex 24)"
     echo "LOGIN_OPERADOR_ACESSO=$LOGIN_OPERADOR"
     echo "SENHA_OPERADOR_ACESSO=$(hex 24)"
+    if [ "$agendador" = "agendador" ]; then
+      echo "LOGIN_AGENDADOR=$LOGIN_AGENDADOR"
+      echo "SENHA_AGENDADOR=$(hex 24)"
+    fi
   } > "$arquivo"
 }
 
@@ -208,13 +224,54 @@ exigir_recusa() {
   grep -q "$codigo" <<< "$SAIDA_PROMOCAO" || falhar "CODIGO_ESPERADO_$codigo"
 }
 
+# Passo privilegiado no destino, com a senha em uma linha pela entrada padrão (nunca em argumento).
+SAIDA_AGENDADOR=""
+CODIGO_AGENDADOR=0
+preparar_agendador() {
+  local login="$1" senha="$2"
+  set +e
+  SAIDA_AGENDADOR="$(printf '%s\n' "$senha" | docker exec -i "$DESTINO" bps-preparar-agendador.sh "$login" 2>&1)"
+  CODIGO_AGENDADOR=$?
+  set -e
+  echo "$SAIDA_AGENDADOR" >> "$LOG"
+}
+
+exigir_recusa_agendador() {
+  local codigo="$1" descricao="$2"
+  [ "$CODIGO_AGENDADOR" -ne 0 ] || falhar "AGENDADOR_ACEITO_$descricao"
+  grep -q "$codigo" <<< "$SAIDA_AGENDADOR" || falhar "CODIGO_ESPERADO_${codigo}_$descricao"
+}
+
+# 1 quando <login> é LOGIN, membro de <banco>_agendador (NOLOGIN) e não é membro de <banco>_operador.
+login_do_agendador() {
+  sql "$1" postgres postgres "
+    SELECT count(*) FROM pg_roles u JOIN pg_roles g ON g.rolname = '$GRUPO_AGENDADOR'
+     WHERE u.rolname = '$LOGIN_AGENDADOR' AND u.rolcanlogin AND NOT g.rolcanlogin AND NOT u.rolsuper
+       AND pg_has_role(u.oid, g.oid, 'MEMBER')
+       AND NOT EXISTS (SELECT 1 FROM pg_roles o WHERE o.rolname = '${BANCO}_operador' AND pg_has_role(u.oid, o.oid, 'MEMBER'))"
+}
+
+grupo_agendador_existe() {
+  sql "$DESTINO" postgres postgres "SELECT count(*) FROM pg_roles WHERE rolname = '$GRUPO_AGENDADOR'"
+}
+
+# Conexão do login do agendador ao banco com a senha informada (PGPASSWORD por arquivo privado), de outro
+# container pela rede: dentro do container, 127.0.0.1 é "trust" na imagem oficial e não prova a senha.
+conectar_como_agendador() {
+  local senha="$1" env="$TRABALHO/pgpass-agendador.env"
+  echo "PGPASSWORD=$senha" > "$env"
+  docker run --rm --network "$REDE" --env-file "$env" "$IMAGEM_POSTGRES" \
+    psql -X -h "$DESTINO" -U "$LOGIN_AGENDADOR" -d "$BANCO" -tAc 'SELECT 1' 2>> "$LOG"
+}
+
 docker network create "$REDE" >> "$LOG" 2>&1 || falhar "REDE"
 
 # 1. Origem: banco recém-migrado da instalação A com dados sintéticos.
 ENV_ORIGEM="$TRABALHO/postgres-origem.env"
-escrever_env_postgres "$ENV_ORIGEM"
+escrever_env_postgres "$ENV_ORIGEM" agendador
 subir_postgres "$ORIGEM" "$ENV_ORIGEM"
-ok "origem bps-postgres iniciada"
+[ "$(login_do_agendador "$ORIGEM")" = "1" ] || falhar "AGENDADOR_AUSENTE_NA_ORIGEM"
+ok "origem bps-postgres iniciada (instalação nova com o agendador)"
 
 migrar "$ORIGEM" "$ENV_ORIGEM" true || falhar "MIGRATIONS_ORIGEM"
 ok "migrations aplicadas na origem"
@@ -234,6 +291,20 @@ ok "dados sintéticos criados pelo host operacional"
 
 privilegios "$ORIGEM" > "$TRABALHO/privilegios-origem.txt" || falhar "PRIVILEGIOS_ORIGEM_ILEGIVEIS"
 grep -q '^tabela|' "$TRABALHO/privilegios-origem.txt" || falhar "PRIVILEGIOS_ORIGEM_INCONCLUSIVOS"
+# Privilégios do agendador (data-model §10.4) presentes na origem recém-migrada; a igualdade com o destino
+# fica com conferir_privilegios. Nada de UPDATE em sessões nem acesso a contas.
+for esperado in \
+  "tabela|$GRUPO_AGENDADOR|access.operacoes_acesso|INSERT" \
+  "tabela|$GRUPO_AGENDADOR|access.sessoes_autenticacao|DELETE" \
+  "tabela|$GRUPO_AGENDADOR|access.sessoes_autenticacao|SELECT" \
+  "tabela|$GRUPO_AGENDADOR|foundation.__EFMigrationsHistory|SELECT" \
+  "tabela|$GRUPO_AGENDADOR|foundation.identidade_banco|SELECT" \
+  "esquema|$GRUPO_AGENDADOR|access|USAGE" \
+  "esquema|$GRUPO_AGENDADOR|foundation|USAGE" \
+  "banco|$GRUPO_AGENDADOR|CONNECT"; do
+  grep -qxF "$esperado" "$TRABALHO/privilegios-origem.txt" || falhar "PRIVILEGIO_AGENDADOR_AUSENTE_NA_ORIGEM $esperado"
+done
+[ "$(grep -c "^tabela|$GRUPO_AGENDADOR|" "$TRABALHO/privilegios-origem.txt")" = "5" ] || falhar "PRIVILEGIOS_AGENDADOR_ALEM_DO_ESPERADO"
 CONTAS_ORIGEM="$(sql "$ORIGEM" postgres "$BANCO" 'SELECT count(*) FROM access.usuarios')"
 [ "$CONTAS_ORIGEM" -ge 1 ] || falhar "ORIGEM_SEM_CONTAS"
 
@@ -249,7 +320,8 @@ ENV_DESTINO="$TRABALHO/postgres-destino.env"
 escrever_env_postgres "$ENV_DESTINO"
 subir_postgres "$DESTINO" "$ENV_DESTINO"
 [ "$(tabelas_no_destino)" = "0" ] || falhar "DESTINO_INICIAL_COM_TABELAS"
-ok "destino bps-postgres limpo iniciado"
+[ "$(grupo_agendador_existe)" = "0" ] || falhar "DESTINO_INICIAL_COM_AGENDADOR"
+ok "destino bps-postgres limpo iniciado (sem o agendador, como um cluster anterior à v2)"
 
 # 4a. Identidade de B: recusada, preparo apagado, destino intacto.
 preparar_e_restaurar
@@ -260,8 +332,44 @@ exigir_recusa ALVO_DIVERGENTE
 [ "$(tabelas_no_destino)" = "0" ] || falhar "DESTINO_ALTERADO_APOS_ALVO_DIVERGENTE"
 ok "ALVO_DIVERGENTE com a identidade de B; preparo apagado e destino sem tabelas"
 
-# 4b. Identidade de A: promovida.
+# 4b. Identidade de A sem o passo privilegiado: os privilégios da v2 citam o grupo do agendador, que não
+#     existe no destino → PRIVILEGIOS_FALHARAM, preparo mantido, destino sem tabelas.
 preparar_e_restaurar
+promover "$ID_TENANT_A" "$ID_AMBIENTE_A"
+exigir_recusa PRIVILEGIOS_FALHARAM
+[ "$(banco_existe "${BANCO}_restauracao")" = "1" ] || falhar "PREPARO_APAGADO_APOS_PRIVILEGIOS_FALHARAM"
+[ "$(tabelas_no_destino)" = "0" ] || falhar "DESTINO_ALTERADO_APOS_PRIVILEGIOS_FALHARAM"
+ok "PRIVILEGIOS_FALHARAM sem o agendador no destino; preparo mantido e destino sem tabelas"
+
+# 4b.1. Passo privilegiado (D43): recusas sem efeito, criação com a senha por pipe e segunda execução.
+CRIADA_MEMBRO_OPERADOR="${BANCO}_membro_op"
+sql "$DESTINO" postgres postgres \
+  "CREATE ROLE $CRIADA_MEMBRO_OPERADOR LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE ${BANCO}_operador" \
+  > /dev/null || falhar "MEMBRO_OPERADOR_NAO_CRIADO"
+for recusado in "${BANCO}_owner:role_owner" "${BANCO}_runtime:role_runtime" "${BANCO}_operador:grupo_operador" \
+  "$GRUPO_AGENDADOR:grupo_agendador" "postgres:superusuario" "$LOGIN_OPERADOR:login_operador" \
+  "$CRIADA_MEMBRO_OPERADOR:membro_operador"; do
+  preparar_agendador "${recusado%%:*}" "$(hex 24)"
+  exigir_recusa_agendador LOGIN_PROIBIDO "${recusado#*:}"
+done
+[ "$(grupo_agendador_existe)" = "0" ] || falhar "AGENDADOR_CRIADO_POR_RECUSA"
+ok "bps-preparar-agendador.sh recusa role técnica, login do operador e membro do grupo operador sem efeito"
+
+SENHA_AGENDADOR_1="$(hex 24)"
+preparar_agendador "$LOGIN_AGENDADOR" "$SENHA_AGENDADOR_1"
+[ "$CODIGO_AGENDADOR" -eq 0 ] || falhar "PREPARAR_AGENDADOR"
+[ "$(login_do_agendador "$DESTINO")" = "1" ] || falhar "AGENDADOR_NAO_CRIADO"
+[ "$(conectar_como_agendador "$SENHA_AGENDADOR_1")" = "1" ] || falhar "AGENDADOR_NAO_CONECTA"
+SENHA_AGENDADOR_2="$(hex 24)"
+preparar_agendador "$LOGIN_AGENDADOR" "$SENHA_AGENDADOR_2"
+[ "$CODIGO_AGENDADOR" -eq 0 ] || falhar "PREPARAR_AGENDADOR_NAO_IDEMPOTENTE"
+[ "$(login_do_agendador "$DESTINO")" = "1" ] || falhar "AGENDADOR_ALTERADO_NA_SEGUNDA_EXECUCAO"
+[ "$(conectar_como_agendador "$SENHA_AGENDADOR_2")" = "1" ] || falhar "AGENDADOR_SEM_A_SENHA_NOVA"
+! conectar_como_agendador "$SENHA_AGENDADOR_1" > /dev/null || falhar "AGENDADOR_AINDA_COM_A_SENHA_ANTIGA"
+! grep -qF -e "$SENHA_AGENDADOR_1" -e "$SENHA_AGENDADOR_2" "$LOG" || falhar "SENHA_DO_AGENDADOR_NA_SAIDA"
+ok "agendador criado no destino pelo passo privilegiado (senha por pipe); segunda execução idempotente"
+
+# 4b.2. Identidade de A com o agendador: promovida (o preparo de 4b continua lá).
 promover "$ID_TENANT_A" "$ID_AMBIENTE_A"
 [ "$CODIGO_PROMOCAO" -eq 0 ] || falhar "PROMOCAO_A_RECUSADA"
 [ "$(banco_existe "${BANCO}_restauracao")" = "0" ] || falhar "PREPARO_RESTANTE_APOS_PROMOCAO"
@@ -311,6 +419,18 @@ conferir_privilegios "substituição"
 # 5. Migrations da mesma versão: nada a aplicar, sem erro (marcador confere).
 migrar "$DESTINO" "$ENV_DESTINO" false || falhar "MIGRATIONS_DESTINO"
 ok "migrations da mesma versão sem efeito no destino"
+
+# 5b. Privilégios do agendador efetivos no banco restaurado: "sessao limpar" com o login do agendador.
+ENV_AGENDADOR="$TRABALHO/agendador-destino.env"
+escrever_env_host "$ENV_AGENDADOR" "$DESTINO" "$LOGIN_AGENDADOR" "$SENHA_AGENDADOR_2" Inativo
+echo "OperacaoAcesso__LoginAutorizado=$LOGIN_AGENDADOR" >> "$ENV_AGENDADOR"
+SAIDA_LIMPEZA="$(operacao "$ENV_AGENDADOR" sessao limpar --id-tenant "$ID_TENANT_A" --id-ambiente "$ID_AMBIENTE_A" < /dev/null)" \
+  || { echo "$SAIDA_LIMPEZA" >> "$LOG"; falhar "AGENDADOR_SESSAO_LIMPAR"; }
+echo "$SAIDA_LIMPEZA" >> "$LOG"
+grep -q '"resultado":"sucesso"' <<< "$SAIDA_LIMPEZA" || falhar "AGENDADOR_SESSAO_LIMPAR_SEM_SUCESSO"
+grep -q '"papelExecutor":"Agendador"' <<< "$SAIDA_LIMPEZA" || falhar "AGENDADOR_SEM_PAPEL_NA_SAIDA"
+grep -q "\"loginOperador\":\"$LOGIN_AGENDADOR\"" <<< "$SAIDA_LIMPEZA" || falhar "AGENDADOR_SEM_LOGIN_NA_SAIDA"
+ok "agendador executa sessao limpar no banco restaurado (papelExecutor Agendador)"
 
 # 6. API do destino pronta (instalação reativada).
 ENV_API="$TRABALHO/api-destino.env"

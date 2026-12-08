@@ -121,7 +121,8 @@ public sealed class TestesMigracaoEIsolamentoTenant(FixtureInstalacaoPostgres fi
         // D32/T194: a migration inicial única é regenerada (L2.1 e L3); um banco criado antes guarda o
         // ID antigo e deve ser recriado do zero, nunca migrado.
         await BancoTeste.MigrarAsync(fixture.TenantA, tokenCancelamento: TestContext.Current.CancellationToken);
-        string idAtual = Assert.Single(AcessoTenantDbContextFactory.CadeiaConhecida());
+        // A partir da v2 a cadeia tem a incremental depois da inicial (data-model §10.5).
+        string idAtual = AcessoTenantDbContextFactory.CadeiaConhecida()[0];
         Assert.NotEqual(idMigracaoAntiga, idAtual);
         Assert.EndsWith("_EsquemaInicialAcessoTenant", idAtual, StringComparison.Ordinal);
 

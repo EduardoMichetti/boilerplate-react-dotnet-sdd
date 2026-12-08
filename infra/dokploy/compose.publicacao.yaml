@@ -17,6 +17,11 @@
 #     dotnet ef database update --no-build --configuration Release --project Platform.Infrastructure \
 #     --startup-project App.Api --context AcessoTenantDbContext -- --tenant-id <IdTenant> --environment-id <IdAmbiente>
 #   docker compose -p <appName> --env-file .env --profile operations run --rm operations <comando>
+#
+# Limpeza semanal (v2, D50): Schedule Job do Dokploy do tipo Compose no serviço `agendador`, cron
+# `0 7 * * 1`, comando `dotnet /app/Platform.Operations.dll sessao limpar --id-tenant "$IdTenant"
+# --id-ambiente "$IdAmbiente"`. O Dokploy executa `docker exec` no container, que por isso fica ativo
+# e ocioso.
 services:
   postgres:
     image: ${REGISTRO_IMAGENS:?defina REGISTRO_IMAGENS}/bps-postgres:${VERSAO_IMAGEM:?defina VERSAO_IMAGEM}
@@ -32,6 +37,10 @@ services:
       SENHA_RUNTIME: ${SENHA_RUNTIME:?defina SENHA_RUNTIME}
       LOGIN_OPERADOR_ACESSO: ${LOGIN_OPERADOR_ACESSO:?defina LOGIN_OPERADOR_ACESSO}
       SENHA_OPERADOR_ACESSO: ${SENHA_OPERADOR_ACESSO:?defina SENHA_OPERADOR_ACESSO}
+      # v2 (D43): o init de instalação nova cria o grupo <BANCO_APP>_agendador e este login. Em banco
+      # já existente o init não roda: use bps-preparar-agendador.sh antes da migration v2.
+      LOGIN_AGENDADOR: ${LOGIN_AGENDADOR:?defina LOGIN_AGENDADOR}
+      SENHA_AGENDADOR: ${SENHA_AGENDADOR:?defina SENHA_AGENDADOR}
     volumes:
       - dados_postgres:/var/lib/postgresql/data
     healthcheck:
@@ -111,6 +120,32 @@ services:
       StringsConexao__BancoApp: Host=postgres;Port=5432;Database=${BANCO_APP};Username=${LOGIN_OPERADOR_ACESSO};Password=${SENHA_OPERADOR_ACESSO}
       OperacaoAcesso__LoginAutorizado: ${LOGIN_OPERADOR_ACESSO:?defina LOGIN_OPERADOR_ACESSO}
       OperacaoAcesso__RetencaoSessoesDias: ${OperacaoAcesso__RetencaoSessoesDias:-}
+
+  # v2 (D50/D51): só a conexão com o login do agendador e as variáveis do aviso; nenhuma credencial
+  # de operador humano. O papel vem do grupo PostgreSQL (<BANCO_APP>_agendador), que só executa
+  # `sessao limpar`. O ENTRYPOINT da imagem é o host operacional, então a espera ociosa substitui o
+  # entrypoint (com `command:` o `sleep` viraria argumento do host); `init` repassa o SIGTERM do stop.
+  agendador:
+    image: ${REGISTRO_IMAGENS:?defina REGISTRO_IMAGENS}/bps-operations:${VERSAO_IMAGEM:?defina VERSAO_IMAGEM}
+    restart: unless-stopped
+    mem_limit: 256m
+    init: true
+    entrypoint: ["sleep", "infinity"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CodigoAplicacao: ${CodigoAplicacao:?defina CodigoAplicacao}
+      IdAmbiente: ${IdAmbiente:?defina IdAmbiente}
+      IdTenant: ${IdTenant:?defina IdTenant}
+      NomeExibicaoTenant: ${NomeExibicaoTenant:?defina NomeExibicaoTenant}
+      EstadoTenant: ${EstadoTenant:?defina EstadoTenant}
+      StringsConexao__BancoApp: Host=postgres;Port=5432;Database=${BANCO_APP};Username=${LOGIN_AGENDADOR};Password=${SENHA_AGENDADOR}
+      OperacaoAcesso__LoginAutorizado: ${LOGIN_AGENDADOR:?defina LOGIN_AGENDADOR}
+      OperacaoAcesso__RetencaoSessoesDias: ${OperacaoAcesso__RetencaoSessoesDias:-}
+      # Aviso de falha (D51): os dois definidos ligam o aviso; vazio = desligado (diagnóstico no log).
+      AvisoFalha__TokenBotTelegram: ${AvisoFalha__TokenBotTelegram:-}
+      AvisoFalha__IdChatTelegram: ${AvisoFalha__IdChatTelegram:-}
 
 secrets:
   certificado_protecao_dados:

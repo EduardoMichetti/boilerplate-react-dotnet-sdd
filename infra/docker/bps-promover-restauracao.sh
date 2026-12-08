@@ -102,7 +102,8 @@ fi
 
 # --- 3. Privilégios da versão no preparo -----------------------------------------------------
 psql_super -d "$preparo" -v banco_alvo="$preparo" -v owner="${BANCO_APP}_owner" \
-  -v runtime="${BANCO_APP}_runtime" -v operador="${BANCO_APP}_operador" -f "$PRIVILEGIOS" \
+  -v runtime="${BANCO_APP}_runtime" -v operador="${BANCO_APP}_operador" \
+  -v agendador="${BANCO_APP}_agendador" -f "$PRIVILEGIOS" \
   || falhar PRIVILEGIOS_FALHARAM "$preparo mantido; destino intacto"
 
 # --- 4. Troca atômica dos nomes --------------------------------------------------------------
