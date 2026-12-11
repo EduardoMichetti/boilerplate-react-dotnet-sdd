@@ -1,0 +1,56 @@
+# Dependabot só de segurança (decisão D4, 2026-12-10).
+#
+# Pré-requisito no GitHub (Settings → Code security): Dependency graph, Dependabot alerts e
+# Dependabot security updates ligados; version updates desligados.
+#
+# `open-pull-requests-limit: 0` impede PRs de versão; os PRs de correção de segurança têm limite
+# próprio e continuam abertos. Atualização de versão segue a auditoria manual (G36). Imagens Docker,
+# SDK do .NET e a imagem do gitleaks (por digest) ficam fora: não têm alerta de segurança aqui.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      seguranca-npm:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Central Package Management: versões em Directory.Packages.props, na raiz.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      seguranca-nuget:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Ações fixadas por SHA; o Dependabot mantém o SHA e o comentário de versão.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      seguranca-actions:
+        applies-to: security-updates
+        patterns: ["*"]
