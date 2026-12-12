@@ -3,7 +3,9 @@
 Fonte única de instruções para Copilot e Claude Code (o `CLAUDE.md` importa este arquivo).
 Regras por tipo de arquivo ficam em `.github/instructions/*.instructions.md`. Em caso de
 conflito, valem a [constituição](../.specify/memory/constitution.md) e as [ADRs](../docs/adr/);
-este arquivo resume e aponta, não substitui.
+este arquivo resume e aponta, não substitui. Skills técnicas (`backend`, `frontend`) e a regra de
+fronteira com o Speckit ficam em [`.github/skills/README.md`](skills/README.md); a revisão do que
+está em stage, em `.github/prompts/revisar-staged.prompt.md` (`/revisar-staged` no Claude Code).
 
 ## Escopo e stack
 
