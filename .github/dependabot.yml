@@ -1,7 +1,8 @@
 # Dependabot só de segurança (decisão D4, 2026-12-10).
 #
-# Pré-requisito no GitHub (Settings → Code security): Dependency graph, Dependabot alerts e
-# Dependabot security updates ligados; version updates desligados.
+# Pré-requisito no GitHub (Settings → Advanced Security): Dependency graph, Automatic dependency
+# submission, Dependabot alerts e Dependabot security updates ligados; Grouped security updates
+# desligado (os grupos vêm deste arquivo); version updates desligados.
 #
 # `open-pull-requests-limit: 0` impede PRs de versão; os PRs de correção de segurança têm limite
 # próprio e continuam abertos. Atualização de versão segue a auditoria manual (G36). Imagens Docker,
@@ -23,7 +24,9 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
-  # Central Package Management: versões em Directory.Packages.props, na raiz.
+  # Central Package Management: versões em Directory.Packages.props, na raiz. O grafo estático
+  # não resolve o CPM (pacotes aparecem como ">= 0"); as versões chegam pelo Automatic dependency
+  # submission, que roda o restore e só envia o grafo quando ele passa (G46).
   - package-ecosystem: nuget
     directory: /
     schedule:

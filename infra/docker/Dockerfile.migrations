@@ -1,7 +1,7 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405
 
-# Instalar a ferramenta dotnet-ef na versão exata 10.0.15 para operações pontuais de migração
-RUN dotnet tool install --global dotnet-ef --version 10.0.15
+# Instalar a ferramenta dotnet-ef na versão exata 10.0.16 para operações pontuais de migração
+RUN dotnet tool install --global dotnet-ef --version 10.0.16
 ENV PATH="$PATH:/root/.dotnet/tools"
 
 WORKDIR /src

@@ -621,6 +621,9 @@ inicial (`IMigrator.GenerateScript`, de `0` até ela) e compara seu SHA-256 com 
 registrado em `backend/tests/Platform.IntegrationTests/Tenancy/MigracaoInicialCongelada.sha256`;
 divergência falha com a mensagem “migration inicial congelada desde a primeira publicação:
 crie uma migration incremental”. O valor é gravado uma única vez, no commit da v1.
+O hash ignora a versão do EF Core gravada no `INSERT` de `__EFMigrationsHistory`, que muda a
+cada patch do EF sem mudar o esquema; o valor foi recalculado uma vez em G46 (EF 10.0.16), com
+prova de que o script só diferia nessa versão.
 
 Validação da v2 (testes com PostgreSQL real, bancos A e B):
 

@@ -55,7 +55,8 @@ primeiro build reproduzível. Nenhum manifesto ou imagem é gerado ou baixado ne
 > **Revisão 2026-11-25 (G36 em [tasks.md](tasks.md))**: matriz original preservada como
 > registro. Vigentes no backend: SDK-base 10.0.404; runtime, ASP.NET Core, EF Core, Identity
 > e `dotnet-ef` 10.0.15 (atualização de segurança); Npgsql/provider 10.0.4; `xunit.v3` 4.0.3;
-> Testcontainers 4.17.0; PostgreSQL 18.7. Frontend e Node: ver D24.
+> Testcontainers 4.17.0; PostgreSQL 18.7. Frontend e Node: ver D24. Desde G46 (2026-12-11): SDK-base
+> 10.0.405; runtime, ASP.NET Core, EF Core, Identity e `dotnet-ef` 10.0.16.
 
 O runner escolhido é `Microsoft.Testing.Platform`, registrado no `global.json`;
 não misturar projetos VSTest, adaptador Visual Studio ou argumentos legados de runner.

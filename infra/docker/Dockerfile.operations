@@ -2,7 +2,7 @@
 # Base aspnet (ADR 0005, D27): Platform.Modules referencia o framework ASP.NET Core; o host
 # continua sem Kestrel nem porta exposta.
 # Stage 1: Build
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 
 COPY ["Directory.Build.props", "./"]
@@ -33,8 +33,8 @@ COPY ["backend/src/Platform.Operations/", "backend/src/Platform.Operations/"]
 
 RUN dotnet publish "backend/src/Platform.Operations/Platform.Operations.csproj" -c Release -o /app/publish --no-restore
 
-# Stage 2: Runtime ASP.NET Core 10.0.15 não-root (sem SDK, sem servidor HTTP iniciado)
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS runtime
+# Stage 2: Runtime ASP.NET Core 10.0.16 não-root (sem SDK, sem servidor HTTP iniciado)
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
 WORKDIR /app
 
 # Versão da imagem (D41): o CI de publicação passa sha-<12 hex>; build local fica "local".
