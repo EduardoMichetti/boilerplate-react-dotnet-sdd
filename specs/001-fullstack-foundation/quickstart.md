@@ -171,7 +171,7 @@ Para encerrar: `docker compose --project-name boilerplate-a -f $compose --env-fi
 ## 1. Pré-requisitos e regressão L1 disponível
 
 - PowerShell na raiz do repositório, Git e Docker Linux/Compose v2 responsivo.
-- SDK conforme `global.json`: base 10.0.404, roll-forward `latestFeature`, sem preview.
+- SDK conforme `global.json`: base 10.0.405, roll-forward `latestFeature`, sem preview.
   Runtime/ASP.NET e pacotes permanecem na linha fixada do repositório.
 - Ferramentas locais/lockfiles existentes; integração cria PostgreSQL real descartável,
   não usa configuração/dados de produção. Nenhuma senha padrão é necessária.

@@ -16,7 +16,7 @@ COPY ["frontend/", "./"]
 RUN npm run build
 
 # Stage 1: Build
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 
 # Copiar arquivos de configuração de compilação e versionamento central de pacotes
@@ -52,8 +52,8 @@ COPY ["backend/src/App.Api/", "backend/src/App.Api/"]
 # Compilar e publicar a API sem SDK ou credenciais no pacote final
 RUN dotnet publish "backend/src/App.Api/App.Api.csproj" -c Release -o /app/publish --no-restore
 
-# Stage 2: Runtime ASP.NET Core 10.0.15 seguro e não-root
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS runtime
+# Stage 2: Runtime ASP.NET Core 10.0.16 seguro e não-root
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
 WORKDIR /app
 
 ENV ASPNETCORE_HTTP_PORTS=8080

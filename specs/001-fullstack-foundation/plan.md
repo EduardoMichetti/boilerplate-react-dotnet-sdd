@@ -63,8 +63,8 @@ e [ui.md](contracts/ui.md).
 
 ## Technical Context
 
-**Language/Version**: backend inalterado — C# 14 / `net10.0`, SDK-base `10.0.404`
-(`rollForward=latestFeature`, sem preview), ASP.NET Core/EF Core/Identity `10.0.15` (G36).
+**Language/Version**: backend inalterado — C# 14 / `net10.0`, SDK-base `10.0.405`
+(`rollForward=latestFeature`, sem preview), ASP.NET Core/EF Core/Identity `10.0.16` (G36, G46).
 Frontend (L3): **TypeScript 6.0.3** estrito sobre **Node.js 26.13.1 LTS** (G35; revisão
 [D24](research.md#d24--stack-do-frontend-e-pins-reverificados-2026-11-23) do pin D01).
 
@@ -267,7 +267,7 @@ frontend/                            # L3 NOVO
 infra/
 ├── .env.example / compose.yaml      # L2.1: Sessao__InatividadeMinutos, Sessao__TetoAbsolutoMinutos (remove PrazoAbsoluto)
 ├── docker/Dockerfile.api            # L3: estágio Node 26.13.1
-├── docker/Dockerfile.operations     # L3: base aspnet 10.0.15 (D27)
+├── docker/Dockerfile.operations     # L3: base aspnet 10.0.16 (D27, G46)
 └── scripts/                         # L3: roteiro de acesso local (SC-001)
 .github/workflows/                   # L3: frontend-ci.yml; backend-ci.yml + SC-004
 docs/adr/                            # L2.1: 0002 revisada; L3: 0004, 0005, 0006 e 0007
@@ -587,7 +587,7 @@ publicadas:
 
 ## Technical Context (L4)
 
-**Language/Version**: inalterados (C# 14/.NET 10.0.15, SDK 10.0.404; TypeScript 6.0.3/Node
+**Language/Version**: inalterados (C# 14/.NET 10.0.16, SDK 10.0.405 desde G46; TypeScript 6.0.3/Node
 26.13.1; PostgreSQL 18.7). Scripts privilegiados em Bash (imagem `postgres:18.7`).
 
 **Primary Dependencies**: **nenhum pacote NuGet ou npm novo**. Aviso do agendador por

@@ -29,7 +29,7 @@ Erro de configuração tem diagnóstico seguro, sem imprimir valores privados.
 
 ## 2. EF CLI — contrato existente L1, reutilizado em L2
 
-Ferramenta local `dotnet-ef 10.0.15`; contexto `AcessoTenantDbContext`,
+Ferramenta local `dotnet-ef 10.0.16`; contexto `AcessoTenantDbContext`,
 project `Platform.Infrastructure`, startup técnico `App.Api`.
 Argumentos após `--`: `--tenant-id UUID --environment-id UUID`.
 Os nomes desses argumentos existentes não mudam com a nomenclatura interna.

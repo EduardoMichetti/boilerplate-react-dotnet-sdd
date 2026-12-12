@@ -106,7 +106,10 @@ npx playwright test   # E2E contra a stack local (README, seção E2E)
   `publicacao-imagens.yml` publica no GHCR após os dois CIs na `main`.
 - Ações fixadas por SHA com comentário de versão. Regras em `.github/instructions/pipeline-review.instructions.md`.
 - Dependabot só de segurança (`.github/dependabot.yml`, `open-pull-requests-limit: 0`); atualização de
-  versão segue a auditoria manual (G36).
+  versão segue a auditoria manual (G36). No NuGet, os alertas dependem do *Automatic dependency
+  submission* (o grafo estático não resolve o CPM), que só envia o grafo com restore verde (G46).
+- O `--vulnerable` do CI só olha pacotes: atualização de segurança do runtime .NET (SDK, imagens
+  `aspnet`, `RuntimeFrameworkVersion`) entra pela auditoria manual, sempre a linha inteira (G36, G46).
 - CodeQL e Dependency Review ficam fora enquanto o repositório for privado sem GitHub Advanced Security
   (decisão D3 de 2026-12-10). Não recriar sem decisão registrada.
 - Não fazer commit, push, abrir PR ou mudar configuração remota sem autorização explícita.

@@ -59,7 +59,7 @@ O que a fundação **não** entrega: cadastro público, reset de senha por email
 
 ## ⚙️ Pré-requisitos
 
-- **.NET SDK** da feature band declarada em [global.json](global.json) (base `10.0.404`, roll-forward `latestFeature`, sem preview).
+- **.NET SDK** da feature band declarada em [global.json](global.json) (base `10.0.405`, roll-forward `latestFeature`, sem preview).
 - **Docker** com Compose v2 (Docker Desktop ou Engine Linux). Os testes de integração sobem PostgreSQL real descartável via Testcontainers.
 - Git e PowerShell ou Bash. O roteiro dos E2E ([preparar-acesso-local.ps1](infra/scripts/preparar-acesso-local.ps1)) exige **PowerShell 7.4+** (`pwsh`).
 - **Node.js 26.x** a partir de 26.13.1 ([frontend/.nvmrc](frontend/.nvmrc)) **somente** para desenvolver o frontend e rodar seus testes; executar a aplicação não exige Node (a interface é compilada dentro da imagem da API).
