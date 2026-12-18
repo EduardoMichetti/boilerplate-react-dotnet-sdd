@@ -13,6 +13,8 @@
     "formatar:verificar": "prettier --check .",
     "lint": "eslint .",
     "tipos": "tsc --noEmit",
+    "tipos:gerar": "node scripts/gerar-tipos-contrato.mjs",
+    "tipos:verificar": "node scripts/gerar-tipos-contrato.mjs --verificar",
     "testar": "vitest run",
     "orcamento": "node scripts/verificar-orcamento.mjs",
     "verificar:pastas": "node scripts/verificar-nomes-pastas.mjs",

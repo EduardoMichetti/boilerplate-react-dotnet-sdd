@@ -10,7 +10,7 @@ export function ListaPermissoes({ detalhes }: { detalhes: readonly PermissionDet
             {detalhes.map((detalhe) => (
                 <li key={detalhe.code}>
                     <span>{detalhe.description}</span>
-                    <span className="text-slate-700">
+                    <span className="text-texto-suave">
                         {' — '}
                         <code className="font-mono text-sm">{detalhe.code}</code>
                     </span>

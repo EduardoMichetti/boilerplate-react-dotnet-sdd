@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ErroApi } from '../api/categoriasErro';
 import { FormularioEntrada } from './FormularioEntrada';
+import { Botao } from './ui/Botao';
 
 interface PropriedadesDialogoNovaEntrada {
     nomeEmpresa: string;
@@ -45,7 +46,7 @@ export function DialogoNovaEntrada({
         <dialog
             ref={dialogo}
             aria-labelledby="nova-entrada-titulo"
-            className="m-auto w-full max-w-md rounded-lg p-6 text-slate-900 shadow-xl backdrop:bg-slate-900/70"
+            className="m-auto w-full max-w-md rounded-lg bg-superficie p-6 text-texto shadow-xl backdrop:bg-sobreposicao/70"
             onCancel={(evento) => {
                 evento.preventDefault();
             }}
@@ -53,16 +54,16 @@ export function DialogoNovaEntrada({
             <h2 id="nova-entrada-titulo" className="text-xl font-semibold">
                 Entre novamente
             </h2>
-            <p className="mt-1 text-slate-700">{nomeEmpresa}</p>
+            <p className="mt-1 text-texto-suave">{nomeEmpresa}</p>
             <p className="mt-3">Sua sessão foi encerrada. Entre novamente para continuar.</p>
             <div className="mt-4">
                 <FormularioEntrada
                     idBase="nova-entrada"
                     aoEnviar={aoEntrar}
                     acoes={
-                        <button type="button" className="botao-secundario" onClick={aoSair}>
+                        <Botao variante="secundaria" onClick={aoSair}>
                             Sair
-                        </button>
+                        </Botao>
                     }
                 />
             </div>

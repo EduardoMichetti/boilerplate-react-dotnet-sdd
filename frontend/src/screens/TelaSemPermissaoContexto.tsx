@@ -20,7 +20,7 @@ export function TelaSemPermissaoContexto() {
             </dl>
             <p
                 role="status"
-                className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-950"
+                className="rounded border border-aviso-borda bg-aviso-fundo p-3 text-aviso"
             >
                 Sua conta não tem permissão para ver o contexto de acesso.
             </p>

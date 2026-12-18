@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import type { ErroApi } from '../../api/categoriasErro';
 import { MensagemErro } from '../../components/MensagemErro';
+import { Botao } from '../../components/ui/Botao';
+import { useFaixaLargura } from '../../components/ui/useFaixaLargura';
 import { useSessao } from '../../session/ProvedorSessao';
 import { Cabecalho } from './Cabecalho';
-import { useFaixaLargura } from './faixaLargura';
 import { NavegacaoPrincipal } from './NavegacaoPrincipal';
 import { PularParaConteudo } from './PularParaConteudo';
 
@@ -114,16 +115,16 @@ export function LayoutPrincipal({
                     {erroSaida !== null && (
                         <div
                             role="alert"
-                            className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-red-900"
+                            className="mb-4 rounded border border-perigo-borda bg-perigo-fundo p-3 text-perigo"
                         >
                             <MensagemErro erro={erroSaida} />
-                            <button
-                                type="button"
-                                className="botao-secundario mt-2"
+                            <Botao
+                                variante="secundaria"
+                                className="mt-2"
                                 onClick={() => void sair()}
                             >
                                 Tentar sair novamente
-                            </button>
+                            </Botao>
                         </div>
                     )}
                     {children ?? <Outlet />}

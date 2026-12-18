@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import { IndicadorCarregamento } from '../../components/IndicadorCarregamento';
 import { IconeMenu } from '../../components/icons/Icones';
+import { Botao } from '../../components/ui/Botao';
 
 interface PropriedadesCabecalho {
     nomeEmpresa: string;
@@ -24,31 +25,26 @@ export function Cabecalho({
     aoSair,
 }: PropriedadesCabecalho) {
     return (
-        <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2">
+        <header className="flex items-center gap-3 border-b border-borda bg-superficie px-4 py-2">
             {menu !== null && (
-                <button
+                <Botao
                     ref={refBotaoMenu}
-                    type="button"
-                    className="botao-icone min-h-11 min-w-11"
+                    variante="icone"
+                    className="min-h-11 min-w-11"
                     aria-expanded={menu.aberto}
                     aria-controls={menu.idPainel}
                     onClick={menu.aoAlternar}
                 >
                     <IconeMenu />
                     <span>Menu</span>
-                </button>
+                </Botao>
             )}
             <p className="min-w-0 flex-1 truncate font-semibold">{nomeEmpresa}</p>
-            {nomeUsuario !== null && <p className="truncate text-slate-700">{nomeUsuario}</p>}
+            {nomeUsuario !== null && <p className="truncate text-texto-suave">{nomeUsuario}</p>}
             {saindo && <IndicadorCarregamento rotulo="Saindo…" />}
-            <button
-                type="button"
-                className="botao-secundario min-h-11"
-                disabled={saindo}
-                onClick={aoSair}
-            >
+            <Botao variante="secundaria" className="min-h-11" disabled={saindo} onClick={aoSair}>
                 Sair
-            </button>
+            </Botao>
         </header>
     );
 }

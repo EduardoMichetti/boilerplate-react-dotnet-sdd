@@ -2,44 +2,127 @@
 
 /*
  * Estilos da interface (T207): só classes, nenhuma prop `style` (CSP `style-src 'self'`, D26).
- * Foco sempre visível e contraste AA (texto slate-900/700 sobre branco; azul 700/800 em ações).
+ * Foco sempre visível e contraste AA.
+ *
+ * Tokens de cor (D67, T282): telas, kit e casca usam só os tokens semânticos (`bg-fundo`,
+ * `text-texto`...), nunca cores fixas do Tailwind (lint). Na B1 os valores são as cores claras
+ * de antes, pela paleta do próprio Tailwind, para o visual ficar idêntico (G48). A troca para a
+ * paleta E2 e o tema escuro (`data-tema`, `prefers-color-scheme`) entram juntos na T324 (G57);
+ * tokens sem par na tabela da G57 são revistos ali.
  */
+:root {
+    --cor-fundo: var(--color-white);
+    --cor-superficie: var(--color-white);
+    --cor-superficie-2: var(--color-slate-50);
+    --cor-superficie-hover: var(--color-slate-100);
+    --cor-nav-hover: var(--color-slate-200);
+    --cor-texto: var(--color-slate-900);
+    --cor-texto-nav: var(--color-slate-800);
+    --cor-texto-suave: var(--color-slate-700);
+    --cor-borda: var(--color-slate-200);
+    --cor-borda-campo: var(--color-slate-500);
+    --cor-desabilitado: var(--color-slate-500);
+    --cor-primaria: var(--color-blue-700);
+    --cor-primaria-hover: var(--color-blue-800);
+    --cor-texto-sobre-primaria: var(--color-white);
+    --cor-link: var(--color-blue-800);
+    --cor-link-hover: var(--color-blue-900);
+    --cor-foco: var(--color-blue-700);
+    --cor-nav-ativo: var(--color-blue-100);
+    --cor-nav-ativo-texto: var(--color-blue-900);
+    --cor-inverso: var(--color-slate-900);
+    --cor-texto-inverso: var(--color-white);
+    --cor-sobreposicao: var(--color-slate-900);
+    --cor-perigo-fundo: var(--color-red-50);
+    --cor-perigo-borda: var(--color-red-300);
+    --cor-perigo: var(--color-red-900);
+    --cor-perigo-texto: var(--color-red-800);
+    --cor-sucesso-fundo: var(--color-green-50);
+    --cor-sucesso-borda: var(--color-green-300);
+    --cor-sucesso: var(--color-green-900);
+    --cor-aviso-fundo: var(--color-amber-50);
+    --cor-aviso-borda: var(--color-amber-300);
+    --cor-aviso: var(--color-amber-950);
+    --cor-info-fundo: var(--color-blue-50);
+    --cor-info-borda: var(--color-blue-200);
+    --cor-info: var(--color-blue-900);
+}
+
+/* Tokens como cores do Tailwind (`bg-fundo`, `text-texto`, `border-borda`...). */
+@theme inline {
+    --color-fundo: var(--cor-fundo);
+    --color-superficie: var(--cor-superficie);
+    --color-superficie-2: var(--cor-superficie-2);
+    --color-superficie-hover: var(--cor-superficie-hover);
+    --color-nav-hover: var(--cor-nav-hover);
+    --color-texto: var(--cor-texto);
+    --color-texto-nav: var(--cor-texto-nav);
+    --color-texto-suave: var(--cor-texto-suave);
+    --color-borda: var(--cor-borda);
+    --color-borda-campo: var(--cor-borda-campo);
+    --color-desabilitado: var(--cor-desabilitado);
+    --color-primaria: var(--cor-primaria);
+    --color-primaria-hover: var(--cor-primaria-hover);
+    --color-texto-sobre-primaria: var(--cor-texto-sobre-primaria);
+    --color-link: var(--cor-link);
+    --color-link-hover: var(--cor-link-hover);
+    --color-foco: var(--cor-foco);
+    --color-nav-ativo: var(--cor-nav-ativo);
+    --color-nav-ativo-texto: var(--cor-nav-ativo-texto);
+    --color-inverso: var(--cor-inverso);
+    --color-texto-inverso: var(--cor-texto-inverso);
+    --color-sobreposicao: var(--cor-sobreposicao);
+    --color-perigo-fundo: var(--cor-perigo-fundo);
+    --color-perigo-borda: var(--cor-perigo-borda);
+    --color-perigo: var(--cor-perigo);
+    --color-perigo-texto: var(--cor-perigo-texto);
+    --color-sucesso-fundo: var(--cor-sucesso-fundo);
+    --color-sucesso-borda: var(--cor-sucesso-borda);
+    --color-sucesso: var(--cor-sucesso);
+    --color-aviso-fundo: var(--cor-aviso-fundo);
+    --color-aviso-borda: var(--cor-aviso-borda);
+    --color-aviso: var(--cor-aviso);
+    --color-info-fundo: var(--cor-info-fundo);
+    --color-info-borda: var(--cor-info-borda);
+    --color-info: var(--cor-info);
+}
+
 @layer base {
     html {
-        @apply bg-white text-slate-900 antialiased;
+        @apply bg-fundo text-texto antialiased;
     }
 
     :focus-visible {
-        @apply outline-2 outline-offset-2 outline-blue-700;
+        @apply outline-2 outline-offset-2 outline-foco;
     }
 }
 
 @layer components {
     .campo {
-        @apply min-h-11 rounded border border-slate-500 bg-white px-3 py-2 text-slate-900;
+        @apply min-h-11 rounded border border-borda-campo bg-superficie px-3 py-2 text-texto;
     }
 
     .botao-primario {
-        @apply inline-flex min-h-11 items-center justify-center rounded bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-500;
+        @apply inline-flex min-h-11 items-center justify-center rounded bg-primaria px-4 py-2 font-medium text-texto-sobre-primaria hover:bg-primaria-hover disabled:cursor-not-allowed disabled:bg-desabilitado;
     }
 
     .botao-secundario {
-        @apply inline-flex min-h-11 items-center justify-center rounded border border-slate-500 bg-white px-4 py-2 font-medium text-slate-900 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500;
+        @apply inline-flex min-h-11 items-center justify-center rounded border border-borda-campo bg-superficie px-4 py-2 font-medium text-texto hover:bg-superficie-hover disabled:cursor-not-allowed disabled:text-desabilitado;
     }
 
     .botao-claro {
-        @apply inline-flex min-h-11 items-center justify-center rounded bg-white px-4 py-2 font-medium text-slate-900 hover:bg-slate-100;
+        @apply inline-flex min-h-11 items-center justify-center rounded bg-superficie px-4 py-2 font-medium text-texto hover:bg-superficie-hover;
     }
 
     .botao-icone {
-        @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded px-2 text-slate-900 hover:bg-slate-100;
+        @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded px-2 text-texto hover:bg-superficie-hover;
     }
 
     .link-navegacao {
-        @apply flex min-h-11 items-center gap-3 rounded px-3 py-2 text-slate-900 hover:bg-slate-200 aria-[current=page]:bg-blue-100 aria-[current=page]:font-semibold aria-[current=page]:text-blue-900;
+        @apply flex min-h-11 items-center gap-3 rounded px-3 py-2 text-texto hover:bg-nav-hover aria-[current=page]:bg-nav-ativo aria-[current=page]:font-semibold aria-[current=page]:text-nav-ativo-texto;
     }
 
     .link {
-        @apply text-blue-800 underline hover:text-blue-900;
+        @apply text-link underline hover:text-link-hover;
     }
 }

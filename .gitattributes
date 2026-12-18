@@ -9,3 +9,5 @@
 .editorconfig text eol=lf
 *.sh text eol=lf
 Dockerfile* text eol=lf
+# Gerado e comparado byte a byte pelo tipos:verificar (D52): LF também na cópia de trabalho.
+frontend/src/api/contrato.gen.ts text eol=lf

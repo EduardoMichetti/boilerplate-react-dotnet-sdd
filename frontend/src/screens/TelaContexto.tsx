@@ -4,6 +4,7 @@ import { IndicadorCarregamento } from '../components/IndicadorCarregamento';
 import { ListaPermissoes } from '../components/ListaPermissoes';
 import { MensagemErro } from '../components/MensagemErro';
 import { TituloTela } from '../components/TituloTela';
+import { Botao } from '../components/ui/Botao';
 import { ValidadeSessao } from '../components/ValidadeSessao';
 import { useSessao } from '../session/ProvedorSessao';
 import { TelaSemPermissaoContexto } from './TelaSemPermissaoContexto';
@@ -33,7 +34,7 @@ export function TelaContexto() {
             {consulta.isError && (
                 <div
                     role="alert"
-                    className="rounded border border-red-300 bg-red-50 p-3 text-red-900"
+                    className="rounded border border-perigo-borda bg-perigo-fundo p-3 text-perigo"
                 >
                     <MensagemErro
                         erro={
@@ -42,13 +43,13 @@ export function TelaContexto() {
                                 : new ErroApi({ categoria: 'erroInesperado' })
                         }
                     />
-                    <button
-                        type="button"
-                        className="botao-secundario mt-2"
+                    <Botao
+                        variante="secundaria"
+                        className="mt-2"
                         onClick={() => void consulta.refetch()}
                     >
                         Tentar novamente
-                    </button>
+                    </Botao>
                 </div>
             )}
             {consulta.isSuccess && (
