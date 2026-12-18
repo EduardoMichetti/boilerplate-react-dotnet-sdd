@@ -4,6 +4,9 @@
 **Status**: aceita (2026-11-26, mantenedor — G37 em
 [tasks.md](../../specs/001-fullstack-foundation/tasks.md)). Pontos escolhidos antes, em
 2026-11-25: TanStack Query entra na L3; gerador de tipos OpenAPI adiado.
+**Revisão**: 2026-12-17 — **Revisão L5** (guia de consultas, tipos gerados, Base UI,
+tabela de estado, formulários), status próprio na seção
+[Revisão L5 (2026-12)](#revisão-l5-2026-12).
 **Contexto**: [ADR 0004](0004-interface-servida-pela-api.md) (§3 stack, §4 CSP, §5 D35),
 [ADR 0007](0007-casca-autenticada-e-modulos-no-frontend.md),
 [research D24, D25, D35 e D36](../../specs/001-fullstack-foundation/research.md#revisão-l3--2026-11-23),
@@ -203,3 +206,137 @@ ADR 0004 §3.
 - `npm audit` e orçamento bloqueantes no CI com as novas dependências.
 - Hook: commit com arquivo mal formatado em `frontend/` é corrigido pelo lint-staged;
   `npm ci` com `HUSKY=0` não falha no CI nem no build da imagem.
+
+## Revisão L5 (2026-12)
+
+**Status**: aceita (2026-12-17, mantenedor, gate T0 — T274 de
+[tasks.md da 002](../../specs/002-administracao-contas-interface/tasks.md)).
+**Origem**: FR-071–FR-075 da [spec da 002](../../specs/002-administracao-contas-interface/spec.md);
+research [D52–D56](../../specs/002-administracao-contas-interface/research.md#revisão-l5--2026-12-15);
+dependências aprovadas pelo mantenedor em 2026-12-15. Versões conferidas no registro npm em
+2026-12-15.
+**Substitui** no texto acima: o §2 inteiro ("adiado"), a linha "Componentes" e a linha
+"Formulários" do Resumo e o critério (c) pendente do §3. As demais decisões permanecem.
+
+### Contexto
+
+A L5 é o primeiro recorte com telas de cadastro e listagem (contas, minha conta, troca de
+senha): o contrato passa de 8 para 23 operações, aparecem formulários com erros por campo do
+servidor, um menu de ações por item e avisos de sucesso. Os pontos que esta ADR deixou para
+"o primeiro módulo" chegaram.
+
+### §1 revisado — Guia de consultas (D53)
+
+Vale para toda leitura de dados do servidor, a partir das contas:
+
+- **Fábrica de chaves por recurso**, no arquivo `consultas*.ts` do dono, começando pelo dono
+  e em níveis: `todas` → `listas()` → `lista(filtros)` → `detalhes()` → `detalhe(id)`
+  (por exemplo `['foundation', 'accounts', 'lista', filtros]`). `filtros` é objeto já
+  normalizado; chave nunca contém identidade do usuário. Lint impede chave literal fora dos
+  arquivos de consultas.
+- **Opções reutilizáveis** com `queryOptions(...)` exportadas pelo arquivo de consultas; o
+  mesmo objeto serve a `useQuery`, `prefetchQuery` e `setQueryData`.
+- **Seletores puros** (`select`) em arquivo próprio, com teste unitário sem renderização.
+- **Paginação sem piscar**: `placeholderData: keepPreviousData`, página anterior esmaecida
+  com `aria-busy`.
+- **Mutações**: no sucesso, `setQueryData` do `detalhe(id)` com o recurso devolvido e
+  `invalidateQueries` só de `listas()` (nunca `todas`, nunca sem chave); 409 invalida o
+  `detalhe(id)`. Sem atualização otimista, exceto a preferência de tema.
+- Continuam `retry: false`, sem refetch automático e sem persistência.
+
+### §2 revisado — Tipos gerados por script próprio (D52)
+
+- `frontend/scripts/gerar-tipos-contrato.mjs`, só com módulos nativos do Node, lê o
+  `openapi.json` da fundação e escreve `src/api/contrato.gen.ts` (um `export type` por
+  esquema, cabeçalho com a versão e "arquivo gerado: não editar"). Suporta o subconjunto que
+  o contrato usa e **falha** com o caminho do esquema em qualquer palavra-chave fora dele.
+- `src/api/tipos.ts` reexporta os gerados e mantém só apelidos e derivados; nenhum outro
+  arquivo importa `contrato.gen.ts` direto.
+- `npm run tipos:gerar` grava; `npm run tipos:verificar` gera em memória e falha com
+  diferença, no `frontend-ci.yml`. Teste Vitest do gerador cobre cada construção e a falha.
+- O script não gera cliente HTTP: o `ClienteApi` continua o único transporte.
+
+Candidatas avaliadas em 2026-12-15:
+
+| Candidata | Situação |
+|---|---|
+| `openapi-typescript` 7.13.0 | peer `typescript ^5.x`; instalar exigiria `overrides` ou `--legacy-peer-deps` (proibidos) |
+| `@hey-api/openapi-ts` 0.99.0 | aceita TS 6, mas o `npm audit --audit-level=high` falha por transitivos fixados (`cross-spawn` crítica, `js-yaml` alta), corrigíveis só com `overrides`; linha 0.x |
+| Tipos à mão | não acompanham 23 operações; desvio só aparece em teste de integração |
+| Script próprio | ~200 linhas, sem dependência, peer nem audit; o CI acusa desvio |
+
+**Reavaliar** quando o `openapi-typescript` estável aceitar TypeScript 6: a troca é só do
+gerador; o arquivo gerado e os apelidos ficam.
+
+### §3 revisado — Base UI 1.9.0 (D56)
+
+Avaliação curta com os três critérios bloqueantes:
+
+| Critério | Base UI 1.9.0 | React Aria Components 1.23.0 |
+|---|---|---|
+| (a) sem `<style>` em runtime | Menu, AlertDialog e Toast: nenhum. Select e ScrollArea criam `<style>` | `usePress` (todo botão) e `usePreventScroll` criam `<style>` com nonce; bloqueado sob `style-src 'self'`. **Reprova** |
+| (b) orçamento (Select, Menu, diálogo, Toast) | +78,9 KiB gzip, fora do inicial | +66,5 KiB gzip |
+| (c) axe e teclado WAI-ARIA | **a confirmar** no E2E das telas de contas (Phase 40, T355) | não avaliado |
+
+- **Escolhida: `@base-ui/react` 1.9.0** (MIT), pin exato. Importação **só por subpath**
+  (`@base-ui/react/menu`, `@base-ui/react/toast`); a raiz e os subpaths `select` e
+  `scroll-area` vetados por `no-restricted-imports`, por causa do critério (a).
+- Na L5: **Menu** (ações da conta) e **Toast** (avisos de sucesso), com o provedor do Toast
+  dentro do chunk das telas novas, não na casca. Seleção de perfil e filtros usam `<select>`
+  nativo; confirmações usam `<dialog>` nativo.
+- Se o critério (c) falhar no E2E, o componente sai e o caso vira nativo ou kit próprio
+  antes do aceite; o resultado é registrado nesta seção.
+
+### §4 completado — Tabela de decisão de estado (D54)
+
+| Tipo de estado | Onde fica | Regra |
+|---|---|---|
+| Dados do servidor | TanStack Query | nunca copiar para `useState` ou store |
+| Sessão e conta autenticada | `ProvedorSessao` (Context) | a preferência de tema é dado da conta: vem de `/me` e muda por mutação |
+| Tema aplicado | atributo `data-tema` no `<html>`, escrito só pelo provedor | nenhum componente lê o DOM para decidir |
+| Endereço | `useSearchParams` e parâmetros de rota | lido por função de normalização testada; valor inválido vira o padrão |
+| Local de tela | `useState` / TanStack Form | fica na casca da tela, acima das variantes de largura |
+| Compartilhado entre telas | Zustand, store por dono | só com caso real; sem `persist` (nenhum na L5) |
+
+### Formulários — TanStack Form e Zod (D55)
+
+- **`@tanstack/react-form` 1.33.6** e **`zod` 4.6.7**, pins exatos em `dependencies`. Peers
+  compatíveis com React 19; nenhum injeta `<style>` nem usa armazenamento do navegador;
+  `npm audit` limpo.
+- Esquema Zod por formulário, no arquivo da tela, com mensagens pt-BR; o TanStack Form usa o
+  esquema direto (Standard Schema), sem `@tanstack/zod-form-adapter`. A validação no
+  navegador complementa a do servidor e não a substitui (Constituição V).
+- **`import * as z from 'zod'` obrigatório** (`import { z }` impede o tree-shaking: +91 KiB
+  contra +24,3 KiB gzip), por `no-restricted-syntax`.
+- Erros do servidor ligados aos campos: 400 `INPUT_INVALID` por campo; 409/422 mapeados por
+  formulário para o campo certo ou para a mensagem geral. Campos de senha limpos depois de
+  qualquer falha de envio.
+- **Sem validação de resposta em runtime**: a confiança vem dos tipos gerados, do teste de
+  contrato do backend e dos E2E.
+- `FormularioEntrada` (login) fica como está. Formulário e Zod ficam só nos chunks das telas
+  novas (+40,0 KiB gzip juntos), fora do orçamento inicial.
+
+### Alternativas consideradas
+
+`@hey-api/openapi-ts` (audit e `overrides`); esperar o `openapi-typescript` 8; manter tipos à
+mão com teste de chaves (não cobre tipos nem opcionalidade). React Aria (reprovado em a);
+Base UI com Select (exigiria `'unsafe-inline'` ou nonce de estilo); tudo nativo (menu com
+teclado e anúncio de toast custam mais que a biblioteca prevista). React Hook Form (outro
+ecossistema, mesma necessidade de validador); `zod/mini` (API menos legível, ganho fora do
+inicial); Valibot (menos conhecido, sem ganho no inicial). `@lukemorales/query-key-factory`
+(dependência para dez linhas).
+
+### Consequências
+
+Três dependências novas para acompanhar na auditoria de versões (G36), todas fora do
+carregamento inicial. Um script de geração para manter, com CI que acusa desvio. Regras de
+lint novas (importação do Zod, subpaths do Base UI, chaves de consulta). O pin do TypeScript
+6.0.3 continua segurando a troca para o `openapi-typescript`.
+
+### Verificação
+
+Tarefas das Phases 36, 37 e 40 de [tasks.md da 002](../../specs/002-administracao-contas-interface/tasks.md):
+`npm ci`, `npm audit --audit-level=high`, `build` e `orcamento` com as dependências novas e
+JS inicial inalterado (T273); teste do gerador e `tipos:verificar` no CI (Phase 37); E2E com
+escuta de CSP e axe nas telas com Menu e Toast, com o critério (c) registrado (T355). Esta
+revisão não afirma que essas provas já foram executadas.

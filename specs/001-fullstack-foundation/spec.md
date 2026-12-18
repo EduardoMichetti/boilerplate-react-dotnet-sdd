@@ -945,6 +945,13 @@ publicação e restauração usando duas empresas e informações sintéticas.
   nunca reutilizado por pessoa ou por outra instalação; o registro da execução fica
   atribuído a esse login, distinguível de operador humano, e continua NÃO sendo autoria
   "Sistema". Cada execução agendada DEVE deixar log consultável pelo operador.
+  *Revisão L5 (2026-12-17): ver [FR-056 da 002](../002-administracao-contas-interface/spec.md).
+  A administração rotineira de contas também ocorre pela interface, para quem tem a
+  permissão do perfil; as permissões vêm só do perfil da conta (as concessões individuais
+  e `permissao conceder`/`revogar` deixam de existir); e a troca da própria senha pela
+  pessoa passa a existir. O procedimento restrito continua para preparar a empresa,
+  promover o primeiro administrador e recuperar acesso, com as mesmas regras de autoria e
+  auditoria ([ADR 0002, Revisão L5](../../docs/adr/0002-sessoes-e-operacao-acesso-local.md#revisão-l5-2026-12)).*
 - **FR-034**: O primeiro incremento DEVE entregar backend iniciado e executável,
   modelo persistível de usuários e acessos e migration versionada para criar sua
   estrutura na fonte de dados de cada tenant. DEVEM existir instruções para aplicar
