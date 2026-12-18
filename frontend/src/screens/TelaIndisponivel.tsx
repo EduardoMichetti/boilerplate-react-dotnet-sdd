@@ -1,5 +1,6 @@
 import { ReferenciaCopiavel } from '../components/ReferenciaCopiavel';
 import { TituloTela } from '../components/TituloTela';
+import { Botao } from '../components/ui/Botao';
 
 interface PropriedadesTelaIndisponivel {
     traceId?: string | undefined;
@@ -26,13 +27,9 @@ export function TelaIndisponivel({
             {traceId !== undefined && <ReferenciaCopiavel traceId={traceId} />}
             <div>
                 {recarregar ? (
-                    <button type="button" className="botao-primario" onClick={aoRecarregar}>
-                        Recarregar
-                    </button>
+                    <Botao onClick={aoRecarregar}>Recarregar</Botao>
                 ) : (
-                    <button type="button" className="botao-primario" onClick={aoTentarNovamente}>
-                        Tentar novamente
-                    </button>
+                    <Botao onClick={aoTentarNovamente}>Tentar novamente</Botao>
                 )}
             </div>
         </section>

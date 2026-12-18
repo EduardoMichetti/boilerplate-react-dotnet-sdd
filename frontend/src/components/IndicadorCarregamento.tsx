@@ -1,7 +1,7 @@
 /** Indicador anunciado (`role="status"`) com rótulo acessível. */
 export function IndicadorCarregamento({ rotulo = 'Carregando…' }: { rotulo?: string }) {
     return (
-        <p role="status" className="flex items-center gap-2 text-slate-700">
+        <p role="status" className="flex items-center gap-2 text-texto-suave">
             <svg
                 aria-hidden="true"
                 focusable="false"

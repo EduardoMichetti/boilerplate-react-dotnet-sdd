@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/** Faixas da navegação (G38), nos breakpoints padrão do Tailwind. */
+/** Faixas de largura da casca e das telas (G38, D68), nos breakpoints padrão do Tailwind. */
 export type FaixaLargura = 'estreita' | 'media' | 'larga';
 
 const CONSULTA_MD = '(min-width: 768px)';
@@ -28,6 +28,8 @@ function assinar(aoMudar: () => void): () => void {
 /**
  * Faixa corrente: ≥ `lg` larga, `md`–`lg` média, < `md` estreita. Lida por `matchMedia`, para
  * que o comportamento (botões, `aria-expanded`) acompanhe as classes responsivas do Tailwind.
+ * Tela com variante de celular e de computador escolhe uma por renderização condicional, nunca
+ * escondendo a outra por CSS (D68).
  */
 export function useFaixaLargura(): FaixaLargura {
     return useSyncExternalStore(assinar, lerFaixa);

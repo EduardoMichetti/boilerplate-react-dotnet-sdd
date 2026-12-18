@@ -11,6 +11,8 @@ on:
       - 'frontend/**'
       - 'backend/**'
       - 'infra/**'
+      # Fonte dos tipos gerados (D52): mudança só no contrato também roda o tipos:verificar.
+      - 'specs/001-fullstack-foundation/contracts/openapi.json'
       - '.github/workflows/frontend-ci.yml'
 
 permissions:
@@ -56,6 +58,10 @@ jobs:
 
       - name: Tipos
         run: npm run tipos
+
+      # D52: contrato.gen.ts igual ao gerado a partir do openapi.json versionado.
+      - name: Tipos do contrato em dia
+        run: npm run tipos:verificar
 
       - name: Testes (Vitest)
         run: npm run testar

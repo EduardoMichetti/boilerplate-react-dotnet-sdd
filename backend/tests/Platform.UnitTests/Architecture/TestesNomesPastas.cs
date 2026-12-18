@@ -41,6 +41,7 @@ public sealed class TestesNomesPastas
 
         // Pastas internas.
         "Access",
+        "Accounts",
         "Architecture",
         "Auditing",
         "Authorization",

@@ -23,36 +23,40 @@ function avaliarConsulta(consulta: string): boolean {
     return minimo?.[1] === undefined ? false : larguraSimulada >= Number(minimo[1]);
 }
 
-Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: (consulta: string): MediaQueryList => {
-        const lista = {
-            media: consulta,
-            get matches() {
-                return avaliarConsulta(consulta);
-            },
-            onchange: null,
-            addEventListener: (_tipo: string, ouvinte: () => void) => ouvintesMidia.add(ouvinte),
-            removeEventListener: (_tipo: string, ouvinte: () => void) =>
-                ouvintesMidia.delete(ouvinte),
-            addListener: (ouvinte: () => void) => ouvintesMidia.add(ouvinte),
-            removeListener: (ouvinte: () => void) => ouvintesMidia.delete(ouvinte),
-            dispatchEvent: () => false,
-        };
-        return lista as unknown as MediaQueryList;
-    },
-});
+// Testes de scripts e de arquitetura rodam em `node` (G51), sem `window` nem DOM.
+if (typeof window !== 'undefined') {
+    Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: (consulta: string): MediaQueryList => {
+            const lista = {
+                media: consulta,
+                get matches() {
+                    return avaliarConsulta(consulta);
+                },
+                onchange: null,
+                addEventListener: (_tipo: string, ouvinte: () => void) =>
+                    ouvintesMidia.add(ouvinte),
+                removeEventListener: (_tipo: string, ouvinte: () => void) =>
+                    ouvintesMidia.delete(ouvinte),
+                addListener: (ouvinte: () => void) => ouvintesMidia.add(ouvinte),
+                removeListener: (ouvinte: () => void) => ouvintesMidia.delete(ouvinte),
+                dispatchEvent: () => false,
+            };
+            return lista as unknown as MediaQueryList;
+        },
+    });
 
-// jsdom não implementa a camada superior do <dialog>: `showModal`/`close` só alternam `open`.
-if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
-    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-        this.setAttribute('open', '');
-    };
-}
-if (typeof HTMLDialogElement.prototype.close !== 'function') {
-    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-        this.removeAttribute('open');
-    };
+    // jsdom não implementa a camada superior do <dialog>: `showModal`/`close` só alternam `open`.
+    if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
+        HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+            this.setAttribute('open', '');
+        };
+    }
+    if (typeof HTMLDialogElement.prototype.close !== 'function') {
+        HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+            this.removeAttribute('open');
+        };
+    }
 }
 
 const NOMES_ARMAZENAMENTO = ['localStorage', 'sessionStorage', 'indexedDB'] as const;

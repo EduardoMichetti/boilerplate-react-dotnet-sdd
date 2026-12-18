@@ -18,11 +18,11 @@ export function TelaEntrada() {
     return (
         <section className="mx-auto flex w-full max-w-sm flex-col gap-4">
             <TituloTela>Entrar</TituloTela>
-            <p className="text-lg text-slate-700">{nomeEmpresa}</p>
+            <p className="text-lg text-texto-suave">{nomeEmpresa}</p>
             {aviso !== undefined && (
                 <p
                     role="status"
-                    className="rounded border border-blue-200 bg-blue-50 p-3 text-blue-900"
+                    className="rounded border border-info-borda bg-info-fundo p-3 text-info"
                 >
                     {AVISOS[aviso]}
                 </p>

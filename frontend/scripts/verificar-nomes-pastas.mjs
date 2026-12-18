@@ -13,6 +13,7 @@ const PASTAS_IGNORADAS = new Set(['node_modules', 'dist']);
 const PASTA_MODULOS = join('src', 'modules');
 
 const NOMES_PERMITIDOS = new Set([
+    'accounts',
     'api',
     'app',
     'components',
@@ -20,9 +21,11 @@ const NOMES_PERMITIDOS = new Set([
     'modules',
     'screens',
     'session',
+    'settings',
     'shell',
     'support',
     'styles',
+    'ui',
     'update',
 ]);
 

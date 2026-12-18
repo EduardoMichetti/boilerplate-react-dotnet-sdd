@@ -2,3 +2,5 @@ dist/
 test-results/
 playwright-report/
 package-lock.json
+# Gerado por scripts/gerar-tipos-contrato.mjs; o tipos:verificar compara bytes (G51).
+src/api/contrato.gen.ts

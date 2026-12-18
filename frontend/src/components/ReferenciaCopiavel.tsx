@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Botao } from './ui/Botao';
 
 /** Referência (`traceId`) que o usuário pode copiar para o suporte (ui.md §3). */
 export function ReferenciaCopiavel({ traceId }: { traceId: string }) {
@@ -14,13 +15,13 @@ export function ReferenciaCopiavel({ traceId }: { traceId: string }) {
     };
 
     return (
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-texto-suave">
             <span>
                 Referência: <code className="font-mono select-all">{traceId}</code>
             </span>
-            <button type="button" className="botao-secundario" onClick={() => void copiar()}>
+            <Botao variante="secundaria" onClick={() => void copiar()}>
                 Copiar referência
-            </button>
+            </Botao>
             {copiada && <span role="status">Referência copiada.</span>}
         </p>
     );

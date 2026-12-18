@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router';
 import { IconeExpandir, IconeMeuAcesso, IconeRecolher } from '../../components/icons/Icones';
-import type { FaixaLargura } from './faixaLargura';
+import { Botao } from '../../components/ui/Botao';
+import type { FaixaLargura } from '../../components/ui/useFaixaLargura';
 
 interface PropriedadesNavegacao {
     id: string;
@@ -38,13 +39,13 @@ export function NavegacaoPrincipal(propriedades: PropriedadesNavegacao) {
             id={id}
             aria-label="Principal"
             hidden={estreita && !painelAberto}
-            className={`${largura} border-slate-200 bg-slate-50 p-2`}
+            className={`${largura} border-borda bg-superficie-2 p-2`}
         >
-            {estreita && <p className="px-3 py-2 font-medium text-slate-800">{nomeUsuario}</p>}
+            {estreita && <p className="px-3 py-2 font-medium text-texto-nav">{nomeUsuario}</p>}
             {faixa === 'media' && (
-                <button
-                    type="button"
-                    className="botao-icone mb-2"
+                <Botao
+                    variante="icone"
+                    className="mb-2"
                     aria-expanded={trilhoExpandido}
                     aria-controls={id}
                     onClick={aoAlternarTrilho}
@@ -53,7 +54,7 @@ export function NavegacaoPrincipal(propriedades: PropriedadesNavegacao) {
                     <span className={trilhoExpandido ? '' : 'sr-only'}>
                         {trilhoExpandido ? 'Recolher menu' : 'Expandir menu'}
                     </span>
-                </button>
+                </Botao>
             )}
             <ul className="flex flex-col gap-1">
                 <li>

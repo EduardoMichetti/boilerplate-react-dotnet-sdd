@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'r
 import type { ErroApi } from '../api/categoriasErro';
 import { IndicadorCarregamento } from './IndicadorCarregamento';
 import { MensagemErro } from './MensagemErro';
+import { Botao } from './ui/Botao';
+import { Campo } from './ui/Campo';
 
 interface PropriedadesFormularioEntrada {
     /** Prefixo dos ids dos campos. */
@@ -60,48 +62,38 @@ export function FormularioEntrada({ idBase, aoEnviar, acoes }: PropriedadesFormu
 
     return (
         <form className="flex flex-col gap-4" onSubmit={(evento) => void enviar(evento)}>
-            <div className="flex flex-col gap-1">
-                <label htmlFor={`${idBase}-email`} className="font-medium">
-                    Email
-                </label>
-                <input
-                    id={`${idBase}-email`}
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    required
-                    className="campo"
-                    value={email}
-                    onChange={(evento) => {
-                        definirEmail(evento.target.value);
-                    }}
-                />
-            </div>
-            <div className="flex flex-col gap-1">
-                <label htmlFor={`${idBase}-senha`} className="font-medium">
-                    Senha
-                </label>
-                <input
-                    id={`${idBase}-senha`}
-                    name="senha"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    className="campo"
-                    value={senha}
-                    onChange={(evento) => {
-                        definirSenha(evento.target.value);
-                    }}
-                />
-            </div>
-            <div role="alert" className="text-red-800 empty:hidden">
+            <Campo
+                id={`${idBase}-email`}
+                rotulo="Email"
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+                value={email}
+                onChange={(evento) => {
+                    definirEmail(evento.target.value);
+                }}
+            />
+            <Campo
+                id={`${idBase}-senha`}
+                rotulo="Senha"
+                name="senha"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={senha}
+                onChange={(evento) => {
+                    definirSenha(evento.target.value);
+                }}
+            />
+            <div role="alert" className="text-perigo-texto empty:hidden">
                 {erro !== null && <MensagemErro erro={erro} />}
             </div>
             {pendente && <IndicadorCarregamento rotulo="Entrando…" />}
             <div className="flex flex-wrap gap-3">
-                <button type="submit" className="botao-primario" disabled={pendente || bloqueado}>
+                <Botao type="submit" disabled={pendente || bloqueado}>
                     Entrar
-                </button>
+                </Botao>
                 {acoes}
             </div>
         </form>

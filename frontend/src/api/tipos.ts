@@ -1,107 +1,29 @@
 /**
- * Tipos das operações da fundação usadas pela interface, escritos à mão a partir de
- * `specs/001-fullstack-foundation/contracts/openapi.json` — **contrato 2.3.0** (`info.version`).
+ * Tipos das operações usadas pela interface. Os esquemas vêm de `contrato.gen.ts`, gerado a
+ * partir de `specs/001-fullstack-foundation/contracts/openapi.json` por
+ * `scripts/gerar-tipos-contrato.mjs` (D52, ADR 0006 §2): a cada promoção do contrato, rode
+ * `npm run tipos:gerar`; o `tipos:verificar` do CI acusa o arquivo desatualizado.
  *
- * O gerador de tipos a partir do OpenAPI está adiado (ADR 0006 §2, G37): atualize este
- * cabeçalho e os tipos a cada promoção do contrato. Divergências são pegas pelos E2E contra a
- * API real e pelos testes de contrato do backend.
+ * Este é o único arquivo que importa `contrato.gen.ts` (lint). Aqui ficam só os apelidos e os
+ * tipos derivados que a interface usa e o contrato não nomeia.
  */
+import type { ComposedModule, ProblemDetails } from './contrato.gen';
 
-/** `GET /api/v1/tenant` (anônimo). */
-export interface PublicTenant {
-    id: string;
-    displayName: string;
-    buildId: string;
-}
+export type {
+    AntiforgeryToken,
+    ComposedModule,
+    CurrentUser,
+    LoginRequest,
+    LoginResponse,
+    PermissionDetail,
+    ProblemDetails,
+    PublicTenant,
+    TenantContext,
+    TenantSummary,
+} from './contrato.gen';
 
-/** `GET /api/v1/antiforgery-token`. */
-export interface AntiforgeryToken {
-    requestToken: string;
-    headerName: 'X-CSRF-TOKEN';
-}
-
-/** Corpo de `POST /api/v1/sessions`. */
-export interface LoginRequest {
-    email: string;
-    password: string;
-}
-
-/** `POST /api/v1/sessions` 201. */
-export interface LoginResponse {
-    tenantId: string;
-    expiresAt: string;
-    idleTimeoutMinutes: number;
-}
-
-/** `GET /api/v1/me` e `TenantContext.user`. */
-export interface CurrentUser {
-    id: string;
-    tenantId: string;
-    email: string;
-    displayName: string;
-    /** Teto absoluto da sessão (UTC). */
-    sessionExpiresAt: string;
-    /** Janela de inatividade da sessão, em minutos. */
-    sessionIdleTimeoutMinutes: number;
-}
-
-/** Empresa corrente em `TenantContext.tenant`. */
-export interface TenantSummary {
-    id: string;
-    displayName: string;
-}
-
-/** Contrato publicado por um módulo composto. */
-export interface ComposedModuleContract {
-    id: string;
-    majorVersion: number;
-}
-
-/** Módulo composto anunciado em `TenantContext.modules`. */
-export interface ComposedModule {
-    id: string;
-    contracts: ComposedModuleContract[];
-}
-
-/** Permissão efetiva com descrição pt-BR (D34). */
-export interface PermissionDetail {
-    code: string;
-    description: string;
-}
-
-/** `GET /api/v1/context` 200. */
-export interface TenantContext {
-    user: CurrentUser;
-    tenant: TenantSummary;
-    permissions: string[];
-    applicationVersion: string;
-    modules: ComposedModule[];
-    permissionDetails: PermissionDetail[];
-}
+/** Contrato publicado por um módulo composto (item inline de `ComposedModule.contracts`). */
+export type ComposedModuleContract = ComposedModule['contracts'][number];
 
 /** Códigos de `ProblemDetails.code`. */
-export type CodigoProblema =
-    | 'INPUT_INVALID'
-    | 'CSRF_INVALID'
-    | 'AUTH_INVALID'
-    | 'AUTH_REQUIRED'
-    | 'TENANT_REQUIRED'
-    | 'TENANT_ACCESS_DENIED'
-    | 'TENANT_UNAVAILABLE'
-    | 'SESSION_CONFLICT'
-    | 'NOT_FOUND'
-    | 'DEPENDENCY_UNAVAILABLE'
-    | 'RATE_LIMITED'
-    | 'INTERNAL_ERROR';
-
-/** Resposta de erro (`application/problem+json`). */
-export interface ProblemDetails {
-    type: string;
-    title: string;
-    status: number;
-    detail?: string;
-    instance?: string;
-    code: CodigoProblema;
-    traceId: string;
-    errors?: Record<string, string[]>;
-}
+export type CodigoProblema = ProblemDetails['code'];
