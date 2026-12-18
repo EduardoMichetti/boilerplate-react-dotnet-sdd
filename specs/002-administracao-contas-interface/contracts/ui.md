@@ -77,7 +77,7 @@ Mostra tudo do item mais: bloqueio administrativo e motivo, desativação e moti
 | Ação | Interação | Confirmação (`<dialog>`, D56) |
 |---|---|---|
 | Corrigir dados | formulário inline de nome e e-mail | — |
-| Trocar perfil | `<select>` de perfis `assignable` + “Salvar” | sempre que o perfil novo tiver menos permissões que o atual (rebaixar): “As sessões de <nome> serão encerradas.” Outras trocas também encerram sessões e avisam no texto do botão |
+| Trocar perfil | `<select>` de perfis `assignable` + “Salvar” | sempre: “As sessões de <nome> serão encerradas.” Toda troca de perfil encerra sessões (FR-047); a tela não compara permissões entre perfis (Constituição I) |
 | Bloquear | motivo obrigatório (`<select>` com os quatro motivos) | “Bloquear <nome>? As sessões serão encerradas e a pessoa não poderá entrar até ser desbloqueada.” |
 | Desbloquear | botão | — |
 | Desativar | motivo obrigatório | “Desativar <nome>? As sessões serão encerradas. O e-mail continua reservado; para voltar, reative a conta.” |

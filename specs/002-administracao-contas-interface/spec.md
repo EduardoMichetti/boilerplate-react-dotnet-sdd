@@ -1,10 +1,10 @@
 # Feature Specification: Administração de contas pela interface, tema claro/escuro, layout responsivo e base compartilhada (L5)
 
-**Feature Branch**: `main` (nenhuma branch criada por esta especificação)
+**Feature Branch**: `feat/l5-administracao` (uma branch por bloco a partir dela, conforme tasks.md)
 
 **Created**: 2026-12-12
 
-**Status**: Draft
+**Status**: Planejada (spec, plano e tarefas prontos; implementação a partir da Phase 36)
 
 **Input**: User description: "L5 — Administração de contas pela interface, tema claro/escuro,
 layout responsivo e base compartilhada. P1 administração de contas pela interface (US8), P2 tema
