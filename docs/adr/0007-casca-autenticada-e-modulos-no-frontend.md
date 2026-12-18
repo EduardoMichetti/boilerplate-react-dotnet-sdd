@@ -158,6 +158,13 @@ Constituição IX — pastas físicas em inglês — e as pastas já usadas pela
   `ValidadorComposicaoModulos` passa a rejeitá-los com `MODULO_ID_RESERVADO` (hoje só
   `foundation`), junto do mecanismo do §4. Toda nova rota raiz da fundação entra nessa
   lista.
+- *Nota de 2026-12-17 (L5, decisão G47 de
+  [tasks.md da 002](../../specs/002-administracao-contas-interface/tasks.md)): a lista
+  completa chega ao backend antes do mecanismo do §4. Na Phase 38, uma constante única no
+  `ValidadorComposicaoModulos` reserva `foundation`, os seis ids acima e as rotas raiz
+  novas da L5 (`contas`, `minha-conta`, `trocar-senha`), todos com `MODULO_ID_RESERVADO` e
+  teste. A lista do frontend, com teste de igualdade entre as duas, continua para o
+  primeiro módulo de frontend. Esta nota não revisa a decisão.*
 
 ### 6. Fora desta decisão
 

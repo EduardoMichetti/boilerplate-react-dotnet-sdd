@@ -6,9 +6,11 @@
 2026-11-24 — **Revisão L2.1** (sessão por inatividade + teto absoluto), status próprio na
 seção [Revisão L2.1](#revisão-l21-2026-11-24);
 2026-11-29 — **Revisão L3 (G32)** (senha por entrada padrão redirecionada), seção
-[Revisão L3 (G32)](#revisão-l3-g32).
+[Revisão L3 (G32)](#revisão-l3-g32);
+2026-12-17 — **Revisão L5** (administração de contas também pela interface), status
+próprio na seção [Revisão L5 (2026-12)](#revisão-l5-2026-12).
 **Status**: aceito (2026-11-12, mantenedor) para o texto original; Revisão L2.1
-**aceita** (2026-11-24, mantenedor). Implementado nas Paradas L2-2 (sessão HTTP) e
+**aceita** (2026-11-24, mantenedor); Revisão L5 **aceita** (2026-12-17, mantenedor, gate T0). Implementado nas Paradas L2-2 (sessão HTTP) e
 L2-3 (host operacional e `sessao limpar`), com evidências no checkpoint da Phase 18 de
 [tasks.md](../../specs/001-fullstack-foundation/tasks.md).
 **Contexto**: [plano L2](../../specs/001-fullstack-foundation/plan.md),
@@ -224,3 +226,104 @@ do terminal interativo. Um pipe vazio ou com uma linha só falha antes de qualqu
 redirecionada válida (inclusive `\r\n`), confirmação divergente, entrada vazia ou
 incompleta, nada da senha no erro padrão, prompt sem eco no modo interativo e falha segura
 sem terminal. O roteiro `infra/scripts/preparar-acesso-local.ps1` (T210) usa o pipe.
+
+## Revisão L5 (2026-12)
+
+**Status**: aceita (2026-12-17, mantenedor, gate T0 — T274 de
+[tasks.md da 002](../../specs/002-administracao-contas-interface/tasks.md)).
+**Origem**: FR-056 da [spec da 002](../../specs/002-administracao-contas-interface/spec.md);
+research [D57–D59, D61, D62, D64 e D65](../../specs/002-administracao-contas-interface/research.md#revisão-l5--2026-12-15);
+aprovações do mantenedor de 2026-12-17 (privilégio do runtime, dados pessoais no histórico,
+remoção de `permissoes_usuario`, limite de taxa, ações destrutivas sem nova senha, prazo da
+senha provisória).
+**Substitui** no texto acima: "manutenção restrita de contas, sem interface administrativa"
+(Contexto) e "Painel/API administrativa ampliam superfície e escopo" (Alternativas). A
+revisão não muda sessão, revogação, chaves, separação de credenciais nem as revisões L2.1 e
+L3; o host `Platform.Operations` continua o caminho de recuperação.
+
+### Contexto
+
+Na L2 a administração de contas ficou só no host operacional: um operador com credencial
+PostgreSQL própria cria, desativa e redefine contas e concede permissões. A L5 (US8) leva a
+administração rotineira para a interface: quem tem a permissão certa cria contas, troca o
+perfil, bloqueia, desativa, reativa, redefine a senha e encerra sessões pelo navegador. Isso
+abre uma superfície nova, rotas HTTP autenticadas que criam contas, trocam perfis e redefinem
+senhas, e dá ao usuário de runtime escrita em tabelas que antes só o operador alterava.
+
+### Decisão
+
+- **Administração rotineira também pela interface**, sobre as mesmas regras da CLI
+  (casos de uso compartilhados). A CLI continua para preparar a empresa, promover o primeiro
+  administrador e recuperar acesso (`conta trocar-perfil`, `conta desbloquear`).
+- **Permissões só pelo perfil**: cada conta tem um perfil (`administrador`, `usuario`),
+  declarado em código; o conjunto de permissões é calculado a cada operação pelo catálogo
+  efetivo (D57), sem cópia para a sessão ou para claims. As concessões individuais acabam:
+  `access.permissoes_usuario` é removida na migration da L5 (D63), e `permissao conceder` e
+  `permissao revogar` respondem `COMANDO_SUBSTITUIDO` (D64).
+- **Mitigações da superfície nova**:
+  - permissão por operação lida do banco, antes de qualquer leitura de conta, com resposta
+    igual para conta existente e inexistente (FR-052);
+  - CSRF em toda mutação e sessão revalidada a cada operação (regras da L2, inalteradas);
+  - sem escalada: o autor só atribui perfil cujo conjunto esteja contido no seu e só altera
+    conta cujo perfil atual esteja contido no seu, por comparação de conjuntos (D57);
+  - último administrador ativo protegido sob concorrência com `pg_advisory_xact_lock` antes
+    de contar os administradores (D58);
+  - auditoria atômica no histórico existente, com autoria de conta autenticada
+    (`PapelExecutor = Usuario`, `IdUsuarioAutor`); falha ao gravar o registro desfaz a
+    alteração e responde 503 (D62);
+  - senha definida por outra pessoa é provisória por 7 dias; enquanto houver senha
+    provisória, um filtro **padrão-negar** recusa toda rota protegida fora de uma lista
+    permitida de cinco rotas, e rota nova nasce protegida (D59);
+  - conta de suporte do mantenedor protegida: pela interface só aceita bloquear,
+    desbloquear e desativar; redefinir senha, corrigir dados, trocar perfil, encerrar
+    sessões e reativar ficam só para a CLI (`CONTA_SUPORTE_PROTEGIDA`, FR-044 e FR-050);
+  - **limite de taxa por conta** autenticada, nativo do ASP.NET Core: 10 mutações de contas
+    por minuto e 3 trocas da própria senha por minuto, 429 `RATE_LIMITED` com `Retry-After`
+    (D61).
+- **Sem reautenticação nas ações destrutivas**: bloquear, desativar, trocar perfil e
+  redefinir senha pedem só um diálogo de confirmação com o efeito sobre as sessões no texto
+  (aprovado em 2026-12-17). CSRF, sessão revalidada, permissão lida do banco, limite de taxa
+  e auditoria já cobrem o risco de uma sessão roubada; pedir a senha de novo acrescentaria
+  atrito sem fechar um caminho que esses controles deixem aberto.
+- **Privilégio novo do runtime**: o usuário PostgreSQL de runtime ganha `INSERT` em
+  `access.usuarios` (criação de conta pela interface) e em `access.operacoes_acesso` (antes
+  só a CLI escrevia ali), concedidos na migration e em
+  `infra/docker/bps-reaplicar-privilegios.sql`. Continua sem DDL; nenhuma identidade tem
+  `UPDATE` ou `DELETE` no histórico.
+- **Dados pessoais no histórico**: nome e e-mail anteriores e novos ficam no registro da
+  operação (exigência de FR-044 e FR-058), só no banco da empresa; **nunca** em log. Recusas
+  ficam só no log, com correlação e sem dado pessoal (NFR-017).
+- **Troca da própria senha** passa a existir (`PUT /api/v1/me/password`): confere a senha
+  atual, revoga todas as sessões da conta e emite a sessão nova pelo caminho do login (D59).
+  O reset restrito pela CLI continua e grava senha provisória.
+- **CLI**: `conta criar --perfil`, `conta trocar-perfil` e `conta desbloquear` novos;
+  `conta redefinir-senha` e `conta reativar` gravam senha provisória; `acesso revisar` mostra
+  perfil, situação, suporte, senha provisória e último acesso (D64).
+
+### Alternativas consideradas
+
+Pedir a senha de novo a cada ação destrutiva: atrito sem ganho frente aos controles acima.
+ADR nova em vez de revisão: esta ADR é a dona da regra de operação de acesso, e a revisão
+mantém o histórico num lugar só, como nas revisões L2.1 e L3. Manter concessões individuais
+ao lado dos perfis: contradiz FR-038 (permissão nova chega a todas as contas sem migração).
+Limite de taxa por IP: penaliza escritórios atrás de NAT e já existe no login. Tabela de
+auditoria separada para a interface: duas fontes para investigar.
+
+### Consequências
+
+A API passa a escrever contas e histórico, e a superfície autenticada cresce; os controles
+acima e os testes de segurança da L5 viram requisito de regressão. O histórico guarda dado
+pessoal anterior, o que entra na revisão de privacidade de cada produto derivado. Roteiros
+antigos com `permissao conceder` falham com mensagem explicada, não em silêncio. A promoção do
+primeiro administrador de cada empresa depois da atualização é passo explícito do guia de
+publicação, nunca feito pela migration (FR-059).
+
+### Verificação
+
+[Quickstart da 002](../../specs/002-administracao-contas-interface/quickstart.md) e tarefas
+das Phases 38 e 39 de [tasks.md](../../specs/002-administracao-contas-interface/tasks.md):
+segurança das rotas de contas (403 igual com e sem a conta, CSRF, instalação inativa, limite
+de taxa, log sem dado pessoal), escalada, último administrador com ações simultâneas,
+filtro padrão-negar com teste que enumera as rotas, auditoria atômica com falha simulada e
+privilégios exatos do runtime depois da migration. Esta revisão não afirma que essas provas
+já foram executadas.

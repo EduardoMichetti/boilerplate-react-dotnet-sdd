@@ -241,6 +241,8 @@ L2 já rejeita sessão com epoch antigo e testa essa transição em fixture.
 
 ### UsuarioAplicacao — `access.usuarios`
 
+> **L5 (2026-12-17)**: colunas novas (perfil, tema, suporte, senha provisória, último acesso, bloqueio e desativação administrativos) e regras derivadas no [data-model da 002, §2](../002-administracao-contas-interface/data-model.md#2-accessusuarios).
+
 `IdentityUser<Guid>` em `IdentityUserContext<UsuarioAplicacao, Guid>`.
 
 | Campo | Tipo / regra |
@@ -273,6 +275,8 @@ default do framework prova a política. Como o `UserManager` do Identity 10.0.15
 e `InstanteUtc` (G13); nenhum caminho de produção grava `LockoutEnd` pelo relógio do sistema.
 
 ### PermissaoUsuario — `access.permissoes_usuario`
+
+> **L5 (2026-12-17)**: tabela **removida** pela migration `PerfisAdministracaoContas`; as permissões passam a vir só do perfil da conta ([data-model da 002, §4](../002-administracao-contas-interface/data-model.md#4-accesspermissoes_usuario--removida)).
 
 | Campo | Tipo / regra |
 |---|---|
@@ -354,6 +358,8 @@ na transação que confirma o lockout. O término dos 15 minutos não altera
 `RevogadaEm` nem restaura tickets; somente novo login emite outra sessão.
 
 ### RegistroOperacaoAcesso — `access.operacoes_acesso`
+
+> **L5 (2026-12-17)**: autoria de conta autenticada (`PapelExecutor = Usuario`, `IdUsuarioAutor`), tipos e colunas novas e `INSERT` do runtime no [data-model da 002, §3 e §5](../002-administracao-contas-interface/data-model.md#3-accessoperacoes_acesso).
 
 Auditoria persistida da operação restrita FR-033, sem novo serviço de logging.
 Registro histórico append-only, sem campos de última alteração nem herança
